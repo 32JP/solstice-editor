@@ -1,10 +1,35 @@
 #include "app/widgets.hpp"
 
+#include <cstdarg>
 #include <cstdio>
 
 #include "emu/nes.hpp"
 
 namespace sol::ui {
+
+namespace {
+void textWrappedV(const ImVec4& color, const char* fmt, va_list args) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color);
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextV(fmt, args);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+}  // namespace
+
+void textWrappedColored(const ImVec4& color, const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    textWrappedV(color, fmt, args);
+    va_end(args);
+}
+
+void textWrappedDisabled(const char* fmt, ...) {
+    va_list args;
+    va_start(args, fmt);
+    textWrappedV(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), fmt, args);
+    va_end(args);
+}
 
 ImVec4 nesColor(u8 c) {
     const std::uint32_t rgb = emu::Nes::colorRgba(c);

@@ -152,6 +152,15 @@ bool EditorApp::saveRomTo(const std::string& path) {
 }
 
 bool EditorApp::exportAsmTo(const std::string& dir) {
+    {
+        // Checked first, so a wrong folder does not solve tiles or turn on fixes for nothing.
+        std::error_code ec;
+        const auto d = std::filesystem::u8path(dir);
+        if (!std::filesystem::exists(d / "bank_FF.asm", ec) || !std::filesystem::exists(d / "preparations.lua", ec)) {
+            setStatus("Export to the disassembly failed: " + dir + " is not the Solstice disassembly (no bank_FF.asm / preparations.lua)", true);
+            return false;
+        }
+    }
     if (!prepareBuiltRom()) return false;
     std::string err;
     AsmExportResult res;
@@ -523,7 +532,7 @@ void EditorApp::frame() {
 
     if (!loaded_) {
         ImGui::TextWrapped("No ROM loaded. Use File > Open ROM (Ctrl+O) and pick the _solstice.nes built from the disassembly.");
-        if (statusError_) ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", status_.c_str());
+        if (statusError_) ui::textWrappedColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", status_.c_str());
     } else {
         const float statusH = ImGui::GetTextLineHeightWithSpacing() * static_cast<float>(statusBarRows(ImGui::GetContentRegionAvail().x)) +
                               ImGui::GetStyle().ItemSpacing.y;
@@ -873,12 +882,12 @@ void EditorApp::drawPathPopup() {
     if (pathAction_ == PathAction::OpenRom && loaded_ && doc_.dirty())
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Unsaved changes in the current ROM will be lost.");
     if (pathAction_ == PathAction::SaveRom)
-        ImGui::TextDisabled("Tip: keep the disassembly's _solstice.nes untouched; it is rebuilt by assemble.bat.");
+        ui::textWrappedDisabled("Tip: keep the disassembly's _solstice.nes untouched; it is rebuilt by assemble.bat.");
     if (pathAction_ == PathAction::ExportAsm) {
         ImGui::TextWrapped("Room data, pointers and climber routes are written as generated text between "
                            "\"; @soledit\" markers; other changed bytes are edited in place in their original "
                            "lines; game fixes become \".if FIX_...\" blocks (switches in bank_val.inc).");
-        ImGui::TextDisabled("Takes a few seconds: the disassembly is assembled before and after.");
+        ui::textWrappedDisabled("Takes a few seconds: the disassembly is assembled before and after.");
     }
     ImGui::SetNextItemWidth(-1);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
@@ -934,7 +943,7 @@ void EditorApp::drawPathPopup() {
     }
     ImGui::SameLine();
     if (ImGui::Button("Cancel", ImVec2(100, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
-    if (statusError_) ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", status_.c_str());
+    if (statusError_) ui::textWrappedColored(ImVec4(1, 0.4f, 0.4f, 1), "%s", status_.c_str());
     ImGui::EndPopup();
 }
 
@@ -1162,8 +1171,8 @@ std::array<Vec2, 6> EditorApp::outlineOf(Pick p) const {
 
 void EditorApp::drawCanvasView() {
     if (!buildError_.empty())
-        ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "Cannot build ROM: %s (showing last good render)", buildError_.c_str());
-    if (!render_.ok) ImGui::TextColored(ImVec4(1, 0.4f, 0.4f, 1), "Render failed: %s", render_.error.c_str());
+        ui::textWrappedColored(ImVec4(1, 0.4f, 0.4f, 1), "Cannot build ROM: %s (showing last good render)", buildError_.c_str());
+    if (!render_.ok) ui::textWrappedColored(ImVec4(1, 0.4f, 0.4f, 1), "Render failed: %s", render_.error.c_str());
     const ImVec2 outer = ImGui::GetContentRegionAvail();
     mapAreaPos_ = ImGui::GetCursorScreenPos();
     mapAreaSize_ = outer;

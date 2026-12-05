@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "app/editor_app.hpp"
+#include "app/widgets.hpp"
 #include "imgui_internal.h"
 
 namespace sol {
@@ -124,7 +125,7 @@ void EditorApp::drawDemosWindow() {
     }
     const Demos& d = doc_.bank().demos;
     if (!d.loaded) {
-        ImGui::TextColored(kWarnText, "This ROM's demo code is not the known one: its demos cannot be edited.");
+        ui::textWrappedColored(kWarnText, "This ROM's demo code is not the known one: its demos cannot be edited.");
         ImGui::End();
         return;
     }
@@ -259,11 +260,11 @@ void EditorApp::drawDemosWindow() {
             ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(demoTex_)), ImVec2(w, w * 240.f / 256.f));
         }
         const auto& ram = demoView_.ram();
-        ImGui::TextDisabled("Room $%02X, Shadax at X $%02X Y $%02X Z $%02X%s", ram[0x15], ram[0x2D], ram[0x31], ram[0x35],
+        ui::textWrappedDisabled("Room $%02X, Shadax at X $%02X Y $%02X Z $%02X%s", ram[0x15], ram[0x2D], ram[0x31], ram[0x35],
                             demoViewEnded_ ? " - the demo has ended" : "");
     }
 
-    ImGui::TextDisabled("Commands (two bytes each; directions hold until Shadax reaches the coordinate):");
+    ui::textWrappedDisabled("Commands (two bytes each; directions hold until Shadax reaches the coordinate):");
     const std::vector<u8>& in = d.inputs[static_cast<std::size_t>(d.inputOf[k])];
     if (ImGui::BeginChild("commands", ImVec2(0, 0), ImGuiChildFlags_Borders)) {
         for (std::size_t i = 0; i < in.size(); i += 2) {

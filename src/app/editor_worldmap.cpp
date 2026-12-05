@@ -164,10 +164,16 @@ void EditorApp::drawWorldMap() {
                  ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav |
                      ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoBackground);
     ImGui::PopStyleVar(3);
-    // The map stays below the editor's other windows, also when it is clicked.
-    for (const char* name : {"Teleporter table", "Exit rules (all rooms)", "Object rules (all rooms)"})
-        if (ImGuiWindow* w = ImGui::FindWindowByName(name); w && w->Active && ImGui::IsWindowAbove(ImGui::GetCurrentWindow(), w))
-            ImGui::BringWindowToDisplayBehind(ImGui::GetCurrentWindow(), w);
+    // The map stays below every other window (tool windows, popups, modal dialogs), also when it is clicked;
+    // only the main window is below it.
+    {
+        ImGuiWindow* self = ImGui::GetCurrentWindow();
+        ImGuiWindow* main = ImGui::FindWindowByName("##main");
+        const ImVector<ImGuiWindow*> windows = GImGui->Windows;  // a copy: reordering changes the list
+        for (ImGuiWindow* w : windows)
+            if (w != self && w != main && w->Active && w->RootWindow == w && ImGui::IsWindowAbove(self, w))
+                ImGui::BringWindowToDisplayBehind(self, w);
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(area, ImVec2(area.x + size.x, area.y + btn), IM_COL32(0, 0, 0, 255));
 

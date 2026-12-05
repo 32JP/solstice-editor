@@ -102,7 +102,7 @@ void EditorApp::drawExtrasWindow() {
     bool changed = false;
     auto tabFlags = [&](int i) { return extrasTabRequest_ == i ? ImGuiTabItemFlags_SetSelected : 0; };
     auto unknownCode = [] {
-        ImGui::TextColored(kAmber, "This ROM's code here differs from the original game, so these values cannot be edited.");
+        ui::textWrappedColored(kAmber, "This ROM's code here differs from the original game, so these values cannot be edited.");
     };
     auto note = [](const char* s) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 620);
@@ -122,7 +122,7 @@ void EditorApp::drawExtrasWindow() {
         }
         return c;
     };
-    if (!extrasMessage_.empty()) ImGui::TextColored(kRed, "%s", extrasMessage_.c_str());
+    if (!extrasMessage_.empty()) ui::textWrappedColored(kRed, "%s", extrasMessage_.c_str());
 
     if (ImGui::BeginTabBar("extrastabs")) {
         // --- Starting & continue values
@@ -139,7 +139,7 @@ void EditorApp::drawExtrasWindow() {
                 ImGui::Spacing();
                 note("The game adds the same number of potions when all six staff pieces are collected, so \"Potions added\" "
                      "changes that bonus too. A potion never goes above 4.");
-                ImGui::TextDisabled("Bank 0: $8D1B, $8D46 (sub_8D17_set_default_player_stats), $814C (sub_8145), $812B.");
+                ui::textWrappedDisabled("Bank 0: $8D1B, $8D46 (sub_8D17_set_default_player_stats), $814C (sub_8145), $812B.");
             }
             ImGui::EndTabItem();
         }
@@ -173,7 +173,7 @@ void EditorApp::drawExtrasWindow() {
                 const float scale = 2.f;
                 const auto& pal = extrasPresentsPal_ ? e.presentsPalAfter : e.presentsPal;
                 ImGui::BeginGroup();
-                ImGui::TextDisabled("Left click places the chosen tile, right click picks one. Shift + drag moves the sprite.");
+                ui::textWrappedDisabled("Left click places the chosen tile, right click picks one. Shift + drag moves the sprite.");
                 if (ImGui::RadioButton("Before \"presents\" fades in (tbl_BC30)", extrasPresentsPal_ == 0)) extrasPresentsPal_ = 0;
                 ImGui::SameLine();
                 if (ImGui::RadioButton("After (tbl_BC50)", extrasPresentsPal_ == 1)) extrasPresentsPal_ = 1;
@@ -374,7 +374,7 @@ void EditorApp::drawExtrasWindow() {
                     }
                 }
                 g_cheatActive = ImGui::IsItemActive();
-                ImGui::TextDisabled("B = B button, S = Start. %zu presses (1-%d). Spaces are only for reading.", e.cheatSequence.size(), e.cheatCapacity);
+                ui::textWrappedDisabled("B = B button, S = Start. %zu presses (1-%d). Spaces are only for reading.", e.cheatSequence.size(), e.cheatCapacity);
                 // The same as buttons: click to swap a press.
                 ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 2));
                 for (std::size_t i = 0; i < e.cheatSequence.size(); ++i) {

@@ -105,7 +105,7 @@ void EditorApp::drawConfirmPopup() {
 void EditorApp::drawExitTriggerNote(u8 exitBit) {
     for (const auto& line : describeExitTriggers(doc_.baseRom(), workTriggers_, current_, exitBit)) {
         ImGui::Indent(28);
-        ImGui::TextColored(kTriggerText, "%s", line.c_str());
+        ui::textWrappedColored(kTriggerText, "%s", line.c_str());
         ImGui::Unindent(28);
     }
 }
@@ -163,7 +163,7 @@ void EditorApp::drawExitTriggersSection() {
             ImGui::TextDisabled("The key/detonator exit table is not used in this room.");
         ImGui::PopTextWrapPos();
     } else if (exitRulesHere > 0) {
-        ImGui::TextDisabled("    Remove this room's exit rules to use the check here.");
+        ui::textWrappedDisabled("    Remove this room's exit rules to use the check here.");
     } else if (t.staff6Room != kNoRoom) {
         ImGui::TextDisabled("    Room $%02X has this check.", t.staff6Room);
     }
@@ -208,9 +208,9 @@ void EditorApp::drawExitTriggersSection() {
     if (ImGui::Button("All exit rules...")) showExitRules_ = true;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("List, edit and remove the exit rules of every room.");
     if (inRoom > 1)
-        ImGui::TextColored(kWarnText,
-                           "The game only uses the first rule of a room whose state matches: e.g. with two \"until\"\n"
-                           "rules, the second exit is not hidden while the first rule's item is missing.");
+        ui::textWrappedColored(kWarnText,
+                               "The game only uses the first rule of a room whose state matches: e.g. with two \"until\" "
+                               "rules, the second exit is not hidden while the first rule's item is missing.");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -220,7 +220,7 @@ void EditorApp::drawExitTriggersSection() {
 void EditorApp::drawObjectTriggerNote(int index) {
     ImGui::PushTextWrapPos(0);
     for (const auto& line : describeObjectTriggers(doc_.baseRom(), workTriggers_, current_, index))
-        ImGui::TextColored(kTriggerText, "%s", line.c_str());
+        ui::textWrappedColored(kTriggerText, "%s", line.c_str());
     ImGui::PopTextWrapPos();
 }
 
@@ -265,7 +265,7 @@ void EditorApp::drawObjectTriggersSection() {
             ImGui::TextDisabled("Key/detonator object rules can't be added to this room while it has the check.");
         ImGui::PopTextWrapPos();
     } else if (objRulesHere > 0) {
-        ImGui::TextDisabled("    Remove this room's object rules to use the check here.");
+        ui::textWrappedDisabled("    Remove this room's object rules to use the check here.");
     } else if (t.staff5Room != kNoRoom) {
         ImGui::TextDisabled("    Room $%02X has this check.", t.staff5Room);
     }
@@ -379,7 +379,7 @@ void EditorApp::drawRuleListWindows() {
             }
             if (removeAt >= 0) t.exits.erase(t.exits.begin() + removeAt);
             if (t.staff6Room != kNoRoom)
-                ImGui::TextDisabled("Room $%02X: %s exit hidden until all 6 staff pieces are collected (Room tab).",
+                ui::textWrappedDisabled("Room $%02X: %s exit hidden until all 6 staff pieces are collected (Room tab).",
                                     t.staff6Room, exitBitName(t.staff6Exit).c_str());
         }
         ImGui::End();
@@ -445,7 +445,7 @@ void EditorApp::drawRuleListWindows() {
             }
             if (removeAt >= 0) t.objects.erase(t.objects.begin() + removeAt);
             if (t.staff5Room != kNoRoom)
-                ImGui::TextDisabled("Room $%02X: all objects hidden until 5 staff pieces are collected (Objects tab).",
+                ui::textWrappedDisabled("Room $%02X: all objects hidden until 5 staff pieces are collected (Objects tab).",
                                     t.staff5Room);
         }
         ImGui::End();

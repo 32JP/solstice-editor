@@ -216,7 +216,7 @@ void EditorApp::drawTextWindow() {
         return;
     }
     if (!doc_.bank().texts.loaded) {
-        ImGui::TextColored(kAmber, "This ROM's text routines differ from the original game; its text cannot be edited here.");
+        ui::textWrappedColored(kAmber, "This ROM's text routines differ from the original game; its text cannot be edited here.");
         ImGui::End();
         return;
     }
@@ -245,7 +245,7 @@ void EditorApp::drawTextWindow() {
                           "to make a text longer, shorten another one in the same part. Edits that would not fit are not taken.\n"
                           "Characters: letters, digits, space . ! ? , \" (becomes an opening or closing quote) and ©.\n"
                           "Other tile numbers can be written as [XX] (hex).");
-    if (!textMessage_.empty()) ImGui::TextColored(kRed, "%s", textMessage_.c_str());
+    if (!textMessage_.empty()) ui::textWrappedColored(kRed, "%s", textMessage_.c_str());
 
     TextScreen screen;
     auto preview = [&] {
@@ -283,8 +283,8 @@ void EditorApp::drawTextWindow() {
             for (int i = 0; i < kCutsceneTexts; ++i)
                 if (t.cutscenePalOf[static_cast<std::size_t>(i)] == t.cutscenePalOf[k] && i != textCut_)
                     shared += std::string(shared.empty() ? "" : ", ") + kCutSpeaker[i] + " " + firstLine(t.cutscene[static_cast<std::size_t>(i)]);
-            if (!shared.empty()) ImGui::TextDisabled("Shared with: %s", shared.c_str());
-            ImGui::TextDisabled("The portrait and its frame are drawn by the game; the preview shows the text only.");
+            if (!shared.empty()) ui::textWrappedDisabled("Shared with: %s", shared.c_str());
+            ui::textWrappedDisabled("The portrait and its frame are drawn by the game; the preview shows the text only.");
             ImGui::EndChild();
             std::copy(pal.begin(), pal.begin() + 16, screen.pal.begin());
             t.cutscene[k].attributes(screen.attr);
@@ -305,7 +305,7 @@ void EditorApp::drawTextWindow() {
                                          "at row 16, columns 9-10 and 12-13 itself, over the 0s here."
                                        : "The game writes the number of credits where the last (empty) line starts (row 8, column 16),\n"
                                          "and with one credit left it blanks the 7th character after it (the s of credits).");
-            ImGui::TextDisabled("Palette: not part of this text (the preview uses white).");
+            ui::textWrappedDisabled("Palette: not part of this text (the preview uses white).");
             ImGui::EndChild();
             screen.put(b);
             preview();
@@ -316,7 +316,7 @@ void EditorApp::drawTextWindow() {
             ImGui::BeginChild("edit", ImVec2(editW, 0));
             ImGui::TextWrapped("Shown when all the staff pieces have been collected.");
             changed |= blockEditor("staff", t.staffMessage, &screen);
-            ImGui::TextDisabled("Palette: not part of this text (the preview uses white).");
+            ui::textWrappedDisabled("Palette: not part of this text (the preview uses white).");
             ImGui::EndChild();
             screen.put(t.staffMessage);
             preview();
@@ -364,10 +364,10 @@ void EditorApp::drawTextWindow() {
                     if (f < kBigPictureItems && t.bigPalOf[static_cast<std::size_t>(f)] == p)
                         shared += (shared.empty() ? "" : ", ") + firstLine(t.bigText[static_cast<std::size_t>(i)]);
                 }
-                if (!shared.empty()) ImGui::TextDisabled("Shared with: %s", shared.c_str());
+                if (!shared.empty()) ui::textWrappedDisabled("Shared with: %s", shared.c_str());
                 std::copy(bp.begin() + 25, bp.end(), screen.pal.begin());
             }
-            ImGui::TextDisabled("The picture itself is drawn by the game; the preview shows the text only.");
+            ui::textWrappedDisabled("The picture itself is drawn by the game; the preview shows the text only.");
             ImGui::EndChild();
             screen.put(t.bigText[bi]);
             preview();
@@ -386,7 +386,7 @@ void EditorApp::drawTextWindow() {
             changed |= paletteRow("First text rows", t.titlePal.data(), 1);
             changed |= paletteRow("Second text rows", t.titlePal.data(), 2);
             changed |= paletteRow("Third text rows", t.titlePal.data(), 3);
-            ImGui::TextDisabled("Which rows use which colours is set by the page's attribute table (kept as it is).");
+            ui::textWrappedDisabled("Which rows use which colours is set by the page's attribute table (kept as it is).");
             ImGui::EndChild();
             screen.pal = t.titlePal;
             b.attributes(screen.attr);

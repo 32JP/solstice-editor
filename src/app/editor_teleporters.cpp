@@ -321,9 +321,9 @@ void EditorApp::drawTeleporterWindow() {
         return;
     }
     const RoomBank& bank = doc_.bank();
-    if (!t.loaded) ImGui::TextColored(kWarnText, "This ROM's teleporter code or table is not the known one: it cannot be edited.");
+    if (!t.loaded) ui::textWrappedColored(kWarnText, "This ROM's teleporter code or table is not the known one: it cannot be edited.");
     ImGui::BeginDisabled(!t.loaded);
-    ImGui::TextDisabled("Bank 0 tbl_9564: %zu / %zu pairs. The rooms of a pair lead to each other.", t.entries.size() / 2, kMaxTeleporterEntries / 2);
+    ui::textWrappedDisabled("Bank 0 tbl_9564: %zu / %zu pairs. The rooms of a pair lead to each other.", t.entries.size() / 2, kMaxTeleporterEntries / 2);
     int remove = -1;
     if (ImGui::BeginTable("pairs", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("Pair");
@@ -374,7 +374,7 @@ void EditorApp::drawTeleporterWindow() {
     const bool full = t.entries.size() + 2 > kMaxTeleporterEntries;
     const char* blocked = !hasTeleporter() ? "This room has no teleporter block." : pair >= 0 ? "This room's teleporter is already linked."
                         : full             ? "The table is full: remove a pair first." : nullptr;
-    if (blocked) ImGui::TextColored(kWarnText, "Room $%02X: %s", current_, blocked);
+    if (blocked) ui::textWrappedColored(kWarnText, "Room $%02X: %s", current_, blocked);
     else ImGui::Text("Room $%02X with:", current_);
     ImGui::BeginDisabled(blocked != nullptr);
     int others = 0;
@@ -412,7 +412,7 @@ void EditorApp::drawTeleporterWindow() {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("The arrival points follow the teleporter blocks. Removing a room's teleporter block asks what to do with its pair.");
+    ui::textWrappedDisabled("The arrival points follow the teleporter blocks. Removing a room's teleporter block asks what to do with its pair.");
     ImGui::PopTextWrapPos();
     ImGui::End();
 }

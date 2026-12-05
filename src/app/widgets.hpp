@@ -6,6 +6,10 @@
 namespace sol::ui {
 
 ImVec4 nesColor(u8 c);
+// Text that wraps at the window edge (ImGui::TextColored / TextDisabled do not wrap). Use these for messages
+// and sentences in resizable windows and panels; not inside auto-resizing windows or tooltips.
+void textWrappedColored(const ImVec4& color, const char* fmt, ...) IM_FMTARGS(2);
+void textWrappedDisabled(const char* fmt, ...) IM_FMTARGS(1);
 bool nesColorPicker(const char* id, u8& color);     // swatch; click opens a 64-colour grid
 bool hexByte(const char* label, u8& v, float width = 34);
 bool nibble(const char* label, u8& byte, bool high, int maxValue = 15, float width = 70);
