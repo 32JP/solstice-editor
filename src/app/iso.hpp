@@ -1,7 +1,7 @@
 #pragma once
-// Isometric projection used by the game (bank 0, sub_ACA8 + sub_AC14_calculate_and_set_ppu_address):
-//   tileCol = 2*(lo - hi) + tbl_C0FA[size]
-//   tileRow = lo + hi + tbl_C113[size] - z + 4
+// Isometric projection used by the game (bank 0, sub_ACA8_block_screen_position + sub_AC14_calculate_and_set_ppu_address):
+//   tileCol = 2*(lo - hi) + tbl_C0FA_room_origin_column[size]
+//   tileRow = lo + hi + tbl_C113_room_origin_row[size] - z + 4
 // where lo/hi are the low/high nibbles of a block's XY byte. A block occupies a 4x3 tile box
 // (32x24 px): a 32x16 top diamond plus 8 px of sides. Each Z level is 8 px.
 #include <array>
@@ -17,7 +17,7 @@ struct Vec2 {
 
 class IsoProjection {
 public:
-    void load(const Rom& rom);  // reads tbl_C0FA / tbl_C113 / tbl_C12C from bank 0
+    void load(const Rom& rom);  // reads tbl_C0FA_room_origin_column / tbl_C113_room_origin_row / tbl_C12C from bank 0
 
     // Top-left pixel of a block's 32x24 box. lo/hi/z may be fractional (sprites use half steps).
     Vec2 blockOrigin(u8 size, float lo, float hi, float z) const;
