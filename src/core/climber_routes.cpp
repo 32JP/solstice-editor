@@ -97,8 +97,8 @@ namespace {
 // Collision as the game does it (bank 0): the room's blocks are entered in a map of 8x8-pixel
 // cells holding one bit per Z level. In editor terms an object at game X/Y covers [X-8, X) and
 // [Y-8, Y), block cell n covers [16n, 16n+16) and block level b covers game Z [8b+8, 8b+16).
-// Climbers are 3 levels tall (tbl_9CA3_object_height = $17 -> tbl_A549 = $07); from Z $38 up the game only
-// tests level 6 (sub_A54C).
+// Climbers are 3 levels tall (tbl_9CA3_object_height = $17 -> tbl_A549_height_level_mask = $07); from Z $38 up the game only
+// tests level 6 (sub_A54C_object_level_mask).
 constexpr int kClimberLevels = 3;
 
 struct Terrain {
