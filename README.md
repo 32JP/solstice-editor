@@ -196,6 +196,19 @@ on Windows; on PATH elsewhere) and takes a few seconds. It is also `soltool expo
 Changed instructions other than the known fixes, bytes inside `.incbin` data and an iNES header that differs are
 refused with the address.
 
+File > Open disassembly folder works on the disassembly directly (`soledit <folder>` and the last opened folder work
+too). The folder is assembled as `assemble.bat` does, in a temporary copy (a few seconds; the folder is not touched),
+and that ROM is what you edit; the title says "(disassembly)". In this mode:
+- **Save (Ctrl+S)** is "Save to disassembly": the export above, into the folder. Save ROM As still writes a `.nes` file.
+- **Changes made to the folder's files outside the editor** (`.asm`, `.inc`, `.cfg`, `.lua`, `incbin/`; checked every
+  second) are assembled again automatically. With unsaved edits it asks first: assemble again and keep your edits on
+  top of the new ROM, assemble again and discard them, or not now (File > Assemble disassembly again does it later).
+- **Moved code is caught:** the labels are read from ld65's debug file, and labels named after an address
+  (`tbl_9D42_exit_rules`, `sub_9CE4_...`, `_off001_BACE_01`) that are now somewhere else mean code was inserted or
+  removed before them. The editor still finds its tables at fixed addresses, so it would read and write the wrong
+  bytes: saving is turned off and the status bar names a moved label until the code size is restored.
+`core/asm_project.*`, `app/editor_project.cpp`, `tests/asm_project_test.cpp`.
+
 File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
 the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first
 (Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the

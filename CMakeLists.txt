@@ -27,6 +27,7 @@ add_library(solcore STATIC
     src/core/rom.cpp
     src/core/asm_export.cpp
     src/core/asm_build.cpp
+    src/core/asm_project.cpp
     src/core/room.cpp
     src/core/roombank.cpp
     src/core/room_json.cpp
@@ -115,6 +116,7 @@ if(SOLSTICE_BUILD_EDITOR)
         src/app/editor_app.cpp
         src/app/editor_panels.cpp
         src/app/editor_objects.cpp
+        src/app/editor_project.cpp
         src/app/editor_routes.cpp
         src/app/editor_triggers.cpp
         src/app/editor_teleporters.cpp
@@ -182,6 +184,10 @@ add_executable(asm_export_test tests/asm_export_test.cpp)
 target_link_libraries(asm_export_test PRIVATE solcore)
 add_test(NAME asm_export_assembles COMMAND asm_export_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
 set_tests_properties(asm_export_assembles PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(asm_project_test tests/asm_project_test.cpp)
+target_link_libraries(asm_project_test PRIVATE solcore)
+add_test(NAME asm_project_opens COMMAND asm_project_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(asm_project_opens PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(demo_test tests/demo_test.cpp)
 target_link_libraries(demo_test PRIVATE soldoc solrender)
 add_test(NAME demos_match_game COMMAND demo_test "${SOLSTICE_ROM}"

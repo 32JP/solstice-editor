@@ -6,6 +6,7 @@
 // continuous edits (dragging a value or a block) are coalesced into one undo step.
 #include <array>
 #include <functional>
+#include <future>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 
 #include "app/document.hpp"
 #include "app/iso.hpp"
+#include "core/asm_project.hpp"
 #include "core/fm2.hpp"
 #include "core/lint.hpp"
 #include "core/worldmap_edit.hpp"
@@ -30,7 +32,8 @@ public:
     EditorApp(const EditorApp&) = delete;
     EditorApp& operator=(const EditorApp&) = delete;
 
-    bool openRom(const std::string& path);
+    bool openRom(const std::string& path);  // a .nes file, or the disassembly folder (openProject)
+    bool openProject(const std::string& dir);
     // The ROM opened last time (settings), if it still exists; empty the first time.
     std::string lastRom() const;
     void requestOpenRom() {
@@ -92,7 +95,7 @@ private:
         bool operator!=(const Pick& o) const { return !(*this == o); }
     };
     enum class Tool { SelectBlocks, SelectObjects, AddBlock, AddSpecial, AddObject, EditRoute };
-    enum class PathAction { None, OpenRom, SaveRom, ExportJson, ImportJson, ImportDemo, EmulatorPath, ExportAsm };
+    enum class PathAction { None, OpenRom, SaveRom, ExportJson, ImportJson, ImportDemo, EmulatorPath, ExportAsm, OpenAsm };
 
     // frame parts (editor_app.cpp)
     void handleShortcuts();
@@ -121,6 +124,31 @@ private:
     bool prepareBuiltRom();                    // solves tiles of modified rooms, applies needed fixes
     bool saveRomTo(const std::string& path);  // prepareBuiltRom, then saves
     bool exportAsmTo(const std::string& dir); // prepareBuiltRom, then writes it into the disassembly
+    bool adoptDocument(Document&& doc, const std::string& shownPath);  // the rest of opening a ROM
+
+    // Disassembly folder opened as a project (editor_project.cpp, PLAN.md phase 2)
+    struct ProjectBuildResult {
+        bool ok = false;
+        AsmProjectBuild build;
+        std::string error;
+        AsmFingerprint print;  // the files as they were when the build started
+    };
+    enum class ProjectLoad { None, Reload, ReloadDiscard };
+    std::string projectDir_;                 // non-empty: Save writes to this disassembly
+    AsmFingerprint projectPrint_;            // its files as last assembled, saved or ignored
+    std::vector<std::string> projectMoved_;  // labels not at the address in their name: saving is off
+    std::vector<std::string> projectChanged_;
+    double projectCheckTime_ = 0;
+    ProjectLoad projectLoad_ = ProjectLoad::None;
+    std::future<ProjectBuildResult> projectFuture_;
+    bool openProjectPopup_ = false;
+    static ProjectBuildResult buildProject(const std::string& dir);
+    void applyProjectBuild(const std::string& dir, ProjectBuildResult&& r);
+    void pollProject();         // each frame: a finished build, or files changed on disk
+    void startProjectReload(ProjectLoad kind);
+    bool saveProject();         // Ctrl+S with a project: export into it
+    bool savingBlocked();       // labels moved: the editor's fixed addresses are wrong (sets the status)
+    void drawProjectPopup();
     bool optimizeTiles();                     // current room ran out of CHR tiles: try shared tiles
     bool checkKeyExitTiles(int id, std::vector<LintIssue>* issues);  // applies the key-exit fix if needed
     bool fixManualTiles(int id, std::vector<LintIssue>* issues);     // corrects wrong manual tiles (undoable)
@@ -389,6 +417,8 @@ private:
         bool newRow;
     };
     std::vector<StatusPiece> statusPieces() const;
+    // statusPieces() with any piece wider than `width` broken at spaces into rows that fit.
+    std::vector<StatusPiece> statusPieces(float width) const;
     int statusBarRows(float width) const;
     void drawRuleListWindows();
     bool showExitRules_ = false, showObjectRules_ = false;

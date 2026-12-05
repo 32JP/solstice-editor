@@ -155,7 +155,7 @@ bool AsmWorkDir::writeFile(const std::string& name, const std::string& text, std
     return true;
 }
 
-bool AsmWorkDir::assemble(const AsmTools& t, Rom& out, std::string* error) const {
+bool AsmWorkDir::assemble(const AsmTools& t, Rom& out, std::string* error, std::string* debugInfo) const {
     const fs::path dir = path_;
     std::error_code ec;
     for (const auto& e : fs::directory_iterator(dir)) {
@@ -169,11 +169,14 @@ bool AsmWorkDir::assemble(const AsmTools& t, Rom& out, std::string* error) const
     };
     if (runIn(dir, t.lua, {"preparations.lua"}) != 0) return fail("preparations.lua (" + t.lua + ")");
     for (const char* b : {"00", "01", "02", "FF"})
-        if (runIn(dir, t.ca65, {"-U", std::string("copy_bank_") + b + ".asm"}) != 0)
+        if (runIn(dir, t.ca65, debugInfo ? std::vector<std::string>{"-g", "-U", std::string("copy_bank_") + b + ".asm"}
+                                          : std::vector<std::string>{"-U", std::string("copy_bank_") + b + ".asm"}) != 0)
             return fail(std::string("ca65 bank_") + b + ".asm");
-    if (runIn(dir, t.ld65, {"-C", "ld65.cfg", "-o", "PRG_ROM.bin", "copy_bank_00.o", "copy_bank_01.o", "copy_bank_02.o",
-                            "copy_bank_FF.o"}) != 0)
-        return fail("ld65");
+    std::vector<std::string> link = {"-C", "ld65.cfg", "-o", "PRG_ROM.bin"};
+    if (debugInfo) link.insert(link.end(), {"--dbgfile", "soledit.dbg"});
+    link.insert(link.end(), {"copy_bank_00.o", "copy_bank_01.o", "copy_bank_02.o", "copy_bank_FF.o"});
+    if (runIn(dir, t.ld65, link) != 0) return fail("ld65");
+    if (debugInfo) *debugInfo = readAll(dir / "soledit.dbg");
     const std::string bytes = readAll(dir / "header.bin") + readAll(dir / "PRG_ROM.bin");
     if (bytes.size() != Rom::kHeaderSize + Rom::kBankCount * Rom::kBankSize) {
         if (error) *error = "assembled ROM has " + std::to_string(bytes.size()) + " bytes";

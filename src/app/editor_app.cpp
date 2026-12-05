@@ -46,7 +46,8 @@ EditorApp::~EditorApp() {
 
 std::string EditorApp::windowTitle() const {
     if (!loaded_) return "Solstice Editor";
-    return std::string("Solstice Editor - ") + doc_.path() + (doc_.dirty() ? " *" : "");
+    return std::string("Solstice Editor - ") + doc_.path() + (projectDir_.empty() ? "" : " (disassembly)") +
+           (doc_.dirty() ? " *" : "");
 }
 
 void EditorApp::setStatus(const std::string& s, bool error) {
@@ -55,12 +56,24 @@ void EditorApp::setStatus(const std::string& s, bool error) {
 }
 
 bool EditorApp::openRom(const std::string& path) {
+    {
+        std::error_code ec;
+        if (std::filesystem::is_directory(std::filesystem::u8path(path), ec)) return openProject(path);
+    }
     Document doc;
     std::string err;
     if (!doc.open(path, &err)) {
         setStatus(err, true);
         return false;
     }
+    if (!adoptDocument(std::move(doc), path)) return false;
+    projectDir_.clear();
+    projectMoved_.clear();
+    return true;
+}
+
+bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
+    std::string err;
     RoomRenderer renderer;
     if (!renderer.init(doc.baseRom().bytes(), &err)) {
         setStatus("emulator: " + err, true);
@@ -140,7 +153,7 @@ bool EditorApp::prepareBuiltRom() {
 }
 
 bool EditorApp::saveRomTo(const std::string& path) {
-    if (!prepareBuiltRom()) return false;
+    if (savingBlocked() || !prepareBuiltRom()) return false;
     std::string err;
     if (!doc_.saveRom(path, &err)) {
         setStatus(err, true);
@@ -161,7 +174,7 @@ bool EditorApp::exportAsmTo(const std::string& dir) {
             return false;
         }
     }
-    if (!prepareBuiltRom()) return false;
+    if (savingBlocked() || !prepareBuiltRom()) return false;
     std::string err;
     AsmExportResult res;
     if (!exportToDisassembly(doc_.builtRom(), dir, &res, &err)) {
@@ -490,6 +503,7 @@ void EditorApp::updateChrTexture() {
 
 void EditorApp::frame() {
     const ImGuiIO& io = ImGui::GetIO();
+    pollProject();
     stepSpecialTests();
     // Undo/redo first, so this frame's working copy starts from the restored state.
     if (loaded_ && !io.WantTextInput && io.KeyCtrl) {
@@ -567,6 +581,7 @@ void EditorApp::frame() {
     }
     drawPathPopup();
     drawQuitPopup();
+    drawProjectPopup();
     drawDuplicatePopup();
     ImGui::End();
 }
@@ -625,7 +640,9 @@ void EditorApp::handleShortcuts() {
         if (later) reorderSelection(1);
     }
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S)) {
-        if (savePath_.empty() || io.KeyShift) {
+        if (!projectDir_.empty() && !io.KeyShift) {
+            saveProject();
+        } else if (savePath_.empty() || io.KeyShift) {
             pathAction_ = PathAction::SaveRom;
             openPathPopup_ = true;
         } else {
@@ -695,7 +712,27 @@ void EditorApp::drawMenuBar() {
             pathAction_ = PathAction::OpenRom;
             openPathPopup_ = true;
         }
-        if (ImGui::MenuItem("Save ROM", "Ctrl+S", false, loaded_)) {
+        if (ImGui::MenuItem("Open disassembly folder...")) {
+            pathAction_ = PathAction::OpenAsm;
+            openPathPopup_ = true;
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("Assembles the disassembly (bank_*.asm) and edits that ROM. Save then writes your edits\n"
+                              "back into the .asm files, and changes you make to them in a text editor are picked up\n"
+                              "(assembled again) automatically.");
+        if (!projectDir_.empty()) {
+            if (ImGui::MenuItem("Save to disassembly", "Ctrl+S", false, loaded_)) saveProject();
+            if (ImGui::MenuItem("Assemble disassembly again", nullptr, false, projectLoad_ == ProjectLoad::None)) {
+                if (doc_.dirty()) {
+                    projectChanged_.clear();
+                    openProjectPopup_ = true;
+                } else {
+                    startProjectReload(ProjectLoad::Reload);
+                }
+            }
+        }
+        ImGui::Separator();
+        if (projectDir_.empty() && ImGui::MenuItem("Save ROM", "Ctrl+S", false, loaded_)) {
             if (savePath_.empty()) {
                 pathAction_ = PathAction::SaveRom;
                 openPathPopup_ = true;
@@ -851,7 +888,8 @@ void EditorApp::drawMenuBar() {
 void EditorApp::drawPathPopup() {
     static const char* const kTitles[] = {"", "Open ROM", "Save ROM As", "Export rooms (JSON)", "Import rooms (JSON)",
                                           "Import gameplay demo (FCEUX .fm2 movie)", "Choose emulator (program to run the ROM with)",
-                                          "Export to disassembly (folder with bank_*.asm)"};
+                                          "Export to disassembly (folder with bank_*.asm)",
+                                          "Open disassembly folder (with bank_*.asm)"};
     if (openPathPopup_) {
         std::string def;
         switch (pathAction_) {
@@ -861,6 +899,11 @@ void EditorApp::drawPathPopup() {
             case PathAction::ImportJson: def = suggestedSavePath(doc_.path()).substr(0, suggestedSavePath(doc_.path()).size() - 4) + ".json"; break;
             case PathAction::ImportDemo: def = demoMoviePath_; break;
             case PathAction::EmulatorPath: def = emulatorPath_; break;
+            case PathAction::OpenAsm:
+                def = !projectDir_.empty() ? projectDir_ : !asmDir_.empty() ? asmDir_ : std::string();
+                if (def.empty() && loaded_)
+                    def = std::filesystem::absolute(std::filesystem::u8path(doc_.path())).parent_path().u8string();
+                break;
             case PathAction::ExportAsm:
                 def = !asmDir_.empty() ? asmDir_
                                        : std::filesystem::absolute(std::filesystem::u8path(doc_.path())).parent_path().u8string();
@@ -879,10 +922,17 @@ void EditorApp::drawPathPopup() {
     ImGui::SetNextWindowSize(ImVec2(640, 0));
     if (!ImGui::BeginPopupModal("##path", nullptr, ImGuiWindowFlags_NoTitleBar)) return;
     ImGui::SeparatorText(kTitles[static_cast<int>(pathAction_)]);
-    if (pathAction_ == PathAction::OpenRom && loaded_ && doc_.dirty())
+    if ((pathAction_ == PathAction::OpenRom || pathAction_ == PathAction::OpenAsm) && loaded_ && doc_.dirty())
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Unsaved changes in the current ROM will be lost.");
     if (pathAction_ == PathAction::SaveRom)
         ui::textWrappedDisabled("Tip: keep the disassembly's _solstice.nes untouched; it is rebuilt by assemble.bat.");
+    if (pathAction_ == PathAction::OpenAsm) {
+        ImGui::TextWrapped("The disassembly is assembled (as assemble.bat does, in a temporary copy) and that ROM is "
+                           "edited. Save (Ctrl+S) writes your edits into its .asm files; File > Save ROM As still "
+                           "saves a .nes file. Changes made to the files in a text editor are assembled again "
+                           "automatically.");
+        ui::textWrappedDisabled("Takes a few seconds. Needs ca65, ld65 and lua53 (next to the disassembly on Windows).");
+    }
     if (pathAction_ == PathAction::ExportAsm) {
         ImGui::TextWrapped("Room data, pointers and climber routes are written as generated text between "
                            "\"; @soledit\" markers; other changed bytes are edited in place in their original "
@@ -916,6 +966,13 @@ void EditorApp::drawPathPopup() {
                 }
                 break;
             case PathAction::ExportAsm: ok = exportAsmTo(path); break;
+            case PathAction::OpenAsm:
+                ok = openProject(path);
+                if (ok) {
+                    asmDir_ = path;
+                    saveSettings();
+                }
+                break;
             case PathAction::ImportDemo: {
                 Fm2Movie m;
                 ok = readFm2(path, m, &err);
@@ -954,6 +1011,11 @@ void EditorApp::drawQuitPopup() {
     }
     if (!ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::Text("The rooms have unsaved changes.");
+    if (!projectDir_.empty() && ImGui::Button("Save to disassembly")) {
+        ImGui::CloseCurrentPopup();
+        if (saveProject()) quit_ = true;
+    }
+    if (!projectDir_.empty()) ImGui::SameLine();
     if (ImGui::Button("Save ROM...")) {
         ImGui::CloseCurrentPopup();
         pathAction_ = PathAction::SaveRom;
@@ -1538,11 +1600,35 @@ std::vector<EditorApp::StatusPiece> EditorApp::statusPieces() const {
     return out;
 }
 
+std::vector<EditorApp::StatusPiece> EditorApp::statusPieces(float width) const {
+    std::vector<StatusPiece> out;
+    for (auto& p : statusPieces()) {
+        if (ImGui::CalcTextSize(p.text.c_str()).x <= width) {
+            out.push_back(std::move(p));
+            continue;
+        }
+        // Too long for one row (a long message): its own rows, broken between words.
+        std::string text = p.text.rfind("|  ", 0) == 0 ? p.text.substr(3) : p.text;
+        while (!text.empty()) {
+            std::size_t cut = text.size();
+            while (cut > 0 && ImGui::CalcTextSize(text.c_str(), text.c_str() + cut).x > width) {
+                const std::size_t sp = text.rfind(' ', cut - 1);
+                cut = sp == std::string::npos || sp == 0 ? cut - 1 : sp;
+            }
+            if (cut == 0) cut = 1;
+            out.push_back({text.substr(0, cut), p.colour, true});
+            text.erase(0, cut);
+            while (!text.empty() && text[0] == ' ') text.erase(0, 1);
+        }
+    }
+    return out;
+}
+
 int EditorApp::statusBarRows(float width) const {
     int rows = 0;
     float x = 0;
     const float gap = ImGui::GetStyle().ItemSpacing.x;
-    for (const auto& p : statusPieces()) {
+    for (const auto& p : statusPieces(width)) {
         const float w = ImGui::CalcTextSize(p.text.c_str()).x;
         if (rows == 0 || p.newRow || x + gap + w > width) {
             ++rows;
@@ -1561,7 +1647,7 @@ void EditorApp::drawStatusBar() {
     const float gap = ImGui::GetStyle().ItemSpacing.x;
     float x = 0;
     bool first = true;
-    for (const auto& p : statusPieces()) {
+    for (const auto& p : statusPieces(width)) {
         const float w = ImGui::CalcTextSize(p.text.c_str()).x;
         const char* text = p.text.c_str();
         if (first || p.newRow || x + gap + w > width) {

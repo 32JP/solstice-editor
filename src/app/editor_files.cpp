@@ -90,7 +90,7 @@ bool presetRow(int id, const char* name, const u8* c) {
 
 std::string EditorApp::lastRom() const {
     std::error_code ec;
-    if (lastRom_.empty() || !fs::is_regular_file(u8path(lastRom_), ec)) return {};
+    if (lastRom_.empty() || !fs::exists(u8path(lastRom_), ec)) return {};  // a ROM file or the disassembly folder
     return lastRom_;
 }
 

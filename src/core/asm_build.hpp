@@ -32,7 +32,8 @@ public:
     bool writeFile(const std::string& name, const std::string& text, std::string* error) const;
 
     // Assembles the copy into `out` (header + PRG). On failure `error` holds the end of the log.
-    bool assemble(const AsmTools& tools, Rom& out, std::string* error) const;
+    // With `debugInfo`, also builds the ld65 debug file (same bytes) and returns its text.
+    bool assemble(const AsmTools& tools, Rom& out, std::string* error, std::string* debugInfo = nullptr) const;
 
 private:
     std::string path_;

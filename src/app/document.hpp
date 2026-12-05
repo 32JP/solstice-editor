@@ -12,6 +12,15 @@ namespace sol {
 class Document {
 public:
     bool open(const std::string& path, std::string* error);
+    // Opens a ROM that is already in memory (e.g. assembled from the disassembly); `path` is what
+    // path() reports.
+    bool open(Rom rom, const std::string& path, std::string* error);
+    // Replaces the opened ROM with `rom` (the disassembly assembled again after its files changed).
+    // Unsaved edits, undo history and the chosen game fixes are kept and are written over the new
+    // ROM; without unsaved edits this is the same as opening it.
+    bool rebase(Rom rom, std::string* error);
+    // The edits were written somewhere else (the disassembly): no longer unsaved.
+    void markSaved() { savedVersion_ = version_; }
     bool isOpen() const { return open_; }
     const std::string& path() const { return path_; }
 

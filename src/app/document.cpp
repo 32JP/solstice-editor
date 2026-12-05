@@ -8,8 +8,32 @@ namespace sol {
 
 bool Document::open(const std::string& path, std::string* error) {
     Rom rom;
+    if (!rom.load(path, error)) return false;
+    return open(std::move(rom), path, error);
+}
+
+bool Document::rebase(Rom rom, std::string* error) {
+    // The unsaved edits, the history and the chosen game fixes survive; the rest comes from `rom`.
+    RoomBank bank = bank_;
+    std::vector<RoomBank> undo = undo_, redo = redo_;
+    const unsigned version = version_, saved = savedVersion_;
+    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_;
+    const bool wasDirty = dirty();
+    if (!open(std::move(rom), path_, error)) return false;
+    if (!wasDirty) return true;
+    bank_ = std::move(bank);
+    undo_ = std::move(undo);
+    redo_ = std::move(redo);
+    version_ = version;
+    savedVersion_ = saved;
+    if (keyExit && canEnableKeyExitPatch()) keyExitPatch_ = true;
+    if (canToggleSpecialTimingPatch()) specialTimingPatch_ = timing;
+    return true;
+}
+
+bool Document::open(Rom rom, const std::string& path, std::string* error) {
     RoomBank bank;
-    if (!rom.load(path, error) || !decodeRoomBank(rom, bank, error)) return false;
+    if (!decodeRoomBank(rom, bank, error)) return false;
     base_ = rom;
     built_ = std::move(rom);
     original_ = bank;
