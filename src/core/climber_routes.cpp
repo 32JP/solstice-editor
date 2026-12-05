@@ -97,7 +97,7 @@ namespace {
 // Collision as the game does it (bank 0): the room's blocks are entered in a map of 8x8-pixel
 // cells holding one bit per Z level. In editor terms an object at game X/Y covers [X-8, X) and
 // [Y-8, Y), block cell n covers [16n, 16n+16) and block level b covers game Z [8b+8, 8b+16).
-// Climbers are 3 levels tall (tbl_9CA3 = $17 -> tbl_A549 = $07); from Z $38 up the game only
+// Climbers are 3 levels tall (tbl_9CA3_object_height = $17 -> tbl_A549 = $07); from Z $38 up the game only
 // tests level 6 (sub_A54C).
 constexpr int kClimberLevels = 3;
 
@@ -114,21 +114,21 @@ struct Terrain {
             if ((b.type & 7) != kSpecialAppearing && hit(b.xy, b.z)) return true;
         return false;
     }
-    // A block in the space the climber needs at height z (sub_A37C fails -> it climbs).
+    // A block in the space the climber needs at height z (sub_A37C_move_object fails -> it climbs).
     bool blocked(int x, int y, int z) const {
         if (z >= 0x38) return blockAt(x, y, 6);
         for (int l = (z - 8) / 8; l <= (z - 8 + 8 * kClimberLevels - 1) / 8; ++l)
             if (blockAt(x, y, l)) return true;
         return false;
     }
-    // Standing on something (sub_A6EF): only at whole levels below $40.
+    // Standing on something (sub_A6EF_check_solid_below): only at whole levels below $40.
     bool supported(int x, int y, int z) const {
         if (z >= 0x40 || (z & 7)) return false;
         return z == 8 || blockAt(x, y, z / 8 - 2);
     }
 };
 
-// One run of the climber handler ($9FEF) after it moved: gravity (sub_A4EF). gravLo/gravHi are
+// One run of the climber handler ($9FEF) after it moved: gravity (sub_A4EF_object_gravity). gravLo/gravHi are
 // ram_gravity_lo/hi.
 void fall(const Terrain& t, int x, int y, int& z, int& gravLo, int& gravHi) {
     if (z < 9) return;

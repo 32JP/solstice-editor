@@ -79,7 +79,7 @@ bool teleporterOneWay(const RoomBank& bank, const Teleporters& t, int id);
 // units tall ($17 at $8E4A: 3 block levels) and 8 wide against blocks (16 wide, 8 tall), 14 against objects.
 constexpr int kShadaxHeight = 24;
 constexpr u8 kMaxArrivalZ = 7;  // block levels; from game Z $46 he leaves through a ceiling exit ($9844)
-int objectHeight(const Rom& rom, u8 id);  // game units (tbl_9CA3)
+int objectHeight(const Rom& rom, u8 id);  // game units (tbl_9CA3_object_height)
 // Number of blocks and objects; `what` describes the first.
 int arrivalConflicts(const Rom& rom, const Room& r, const TeleporterEntry& e, std::string* what = nullptr);
 // The same over all arrivals in a room.

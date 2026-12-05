@@ -33,7 +33,7 @@ struct ObjectInfo {
     bool movesBackForthToo = false;  // $09: falls when stood on and moves back and forth
     bool zGravity = false;           // falls / settles on a block level
     int zBottom = 0, zTop = 0;       // UpDown: game Z limits (8 = floor, 8 per block level)
-    int route = -1;                  // Climber: route index (tbl_9C21)
+    int route = -1;                  // Climber: route index (tbl_9C21_climber_route)
     ObjUnique unique = ObjUnique::None;
     int creditIndex = -1;            // 0-7 for credits
     std::string label;               // short text shown above the object ("Staff 3", "Key TL", "?", "!")

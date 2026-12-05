@@ -224,14 +224,14 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
         hide = triggered | (mode == ObjectMode::EditorHidden ? out.hiddenObjects : 0u);
         for (int k = 0; k < 3; ++k) {
             if (!(hide & (1u << k))) continue;
-            const int x = k + 1;  // what sub_9E92 does to the slot
+            const int x = k + 1;  // what sub_9E92_remove_object does to the slot
             nes.poke(static_cast<std::uint16_t>(0x073C + x), 0);
             nes.poke(static_cast<std::uint16_t>(0x2D + x), 0);
             nes.poke(static_cast<std::uint16_t>(0x31 + x), 0);
             nes.poke(static_cast<std::uint16_t>(0x35 + x), static_cast<std::uint8_t>(x << 4));
         }
     } else if (mayHide) {
-        // sub_9D6F_hide_objects has run: hidden objects have their slot ID cleared (sub_9E92). The room's
+        // sub_9D6F_hide_objects has run: hidden objects have their slot ID cleared (sub_9E92_remove_object). The room's
         // objects fill slots 1..n in data order (sub_9AB4), so compare against the data count.
         const int count = nes.ram()[0x07AF];  // ram_obj_counter
         for (int k = 0; k < count && k < 8; ++k)
@@ -252,7 +252,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
     int shown = -1;
     const bool hidePlayer = hidePlayer_ && roomId != kStartRoom;
     for (int i = 0; i < 120 + extraFrames_; ++i, ++frames) {
-        // Shadax is object slot 0: with its ID cleared the game does not draw him (as sub_9E92
+        // Shadax is object slot 0: with its ID cleared the game does not draw him (as sub_9E92_remove_object
         // does for hidden objects). Sprite tiles are handed out in drawing order, so blanking
         // particular tiles would hide whichever object happens to be drawn first.
         if (hidePlayer) nes.poke(0x073C, 0);

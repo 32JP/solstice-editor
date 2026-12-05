@@ -32,7 +32,7 @@ ObjectInfo objectInfo(const Rom& rom, u8 id) {
     else if (id == 0x13 || id == 0x1B) o.move = ObjMove::Pushable, o.label = "push", o.zGravity = id == 0x1B;
     else if (id == 0x25) o.move = ObjMove::Spinner;
 
-    // Up/down movers: Z limits loaded by the handlers before bra_A046 (LDA top / LDY bottom).
+    // Up/down movers: Z limits loaded by the handlers before bra_A046_up_down_ai (LDA top / LDY bottom).
     struct Range {
         int id, bottom, top;
     };
