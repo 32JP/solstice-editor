@@ -17,11 +17,21 @@ struct PatchEdit {
     std::vector<u8> patched;
 };
 
+// The patched code as ca65 source, for the ASM export: each block replaces bank `bank`
+// [start, end) and must assemble to exactly the patched bytes there (the export checks this).
+struct PatchAsmBlock {
+    int bank;
+    u16 start, end;
+    const char* code;  // one line per line of text
+};
+
 struct CodePatch {
     const char* id;
     const char* title;
     const char* description;
     std::vector<PatchEdit> edits;
+    const char* asmSymbol = nullptr;  // switch in bank_val.inc (1 = patched code, 0 = original)
+    std::vector<PatchAsmBlock> asmBlocks;
 };
 
 enum class PatchState { NotApplied, Applied, Conflict };
@@ -58,5 +68,8 @@ const CodePatch& specialTimingPatch();
 // The first version (2026-11-30): it also moved the bonus/detonator flag write after rendering is
 // on, which breaks detonators on a real PPU. Only used to recognise and upgrade ROMs saved with it.
 const CodePatch& specialTimingPatchV1();
+
+// The current patches (not the old versions kept for upgrading).
+std::vector<const CodePatch*> currentCodePatches();
 
 }  // namespace sol

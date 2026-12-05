@@ -73,6 +73,35 @@ const CodePatch& specialTimingPatch() {
         "late in the room's special block list, or dies on one: the game turns the screen back on before "
         "checking the special blocks instead of after.",
         {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kBonus, &kScreenOn, &kCheck})}},
+        "FIX_SPECIAL_TIMING",
+        {{0, 0x8931, 0x896A, R"(; Special block check after the screen is back on -- see _misc/GAME_CODE_CHANGES.md #2
+    LDA ram_079C                ; was at $8948: bonus/detonator flag (uses $2007),
+    BEQ bra_8942_fix            ;   still with the screen off
+    SEC
+    SBC #$C0
+    JSR sub_inc_0x007E36_prg_bankswitch
+    .byte con_bsw_set_bonus_picked_flag
+    LDA #$00
+    STA ram_079C
+bra_8942_fix:
+    LDA #> $2340                ; was at $8959: rendering back on
+    STA $2006
+    LDA #< $2340
+    STA $2006
+    LDA ram_for_2001
+    AND #$EF
+    STA $2001
+    LDA #$00                    ; was at $8931: now runs with the screen on
+    STA ram_0046
+    LDX #$00
+    JSR sub_9482                ; special block check for Shadax + its effect (no PPU access)
+    CLC
+    LDA ram_0799_flag
+    BEQ bra_8965_fix
+    JSR sub_9694                ; dying / teleporting (no PPU access)
+bra_8965_fix:
+    BCC bra_896A_infinite_loop
+    JMP loc_87F4)"}},
     };
     return patch;
 }
@@ -84,6 +113,8 @@ const CodePatch& specialTimingPatchV1() {
         "First version: also moved the bonus/detonator flag write after rendering is on, which breaks "
         "detonators on real hardware.",
         {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kScreenOn, &kCheck, &kBonus})}},
+        nullptr,
+        {},
     };
     return patch;
 }
@@ -121,8 +152,59 @@ const CodePatch& keyExitTilePatch() {
             {0, 0xAA64, {0xAD, 0x72, 0x07}, {0x20, 0xD3, 0xFC}},
             {0, 0xAA92, {0xAD, 0x74, 0x07}, {0x20, 0xE5, 0xFC}},
         },
+        "FIX_KEY_EXIT_TILES",
+        {
+            {0, 0xFCB9, 0xFCF7, R"(; Stable tiles for key-locked exits -- see _misc/GAME_CODE_CHANGES.md #1
+sub_FCB9_check_SE_exit:         ; replaces JSR sub_9CE4 at $AD0C
+    JSR sub_9CE4                ; Z = 1 if the exit is hidden
+    BNE @done
+    LDA #$FE                    ; hidden: remember it for sub_AA64
+    STA ram_0774
+    LDA #$00                    ; Z = 1 again for the caller's BEQ
+@done:
+    RTS
+
+sub_FCC6_check_SW_exit:         ; replaces JSR sub_9CE4 at $AD84
+    JSR sub_9CE4
+    BNE @done
+    LDA #$FE
+    STA ram_0772
+    LDA #$00
+@done:
+    RTS
+
+sub_FCD3_SW_exit_tiles:         ; replaces LDA ram_0772 at $AA64
+    LDA ram_0772
+    CMP #$FE
+    BNE @done
+    LDA ram_0000_t04            ; hidden exit: skip the 4 tiles it would have used
+    CLC
+    ADC #$04
+    STA ram_0000_t04
+@done:
+    LDA ram_0772                ; same A and flags as the original LDA (for the BMI after it)
+    RTS
+
+sub_FCE5_SE_exit_tiles:         ; replaces LDA ram_0774 at $AA92
+    LDA ram_0774
+    CMP #$FE
+    BNE @done
+    LDA ram_0000_t04
+    CLC
+    ADC #$04
+    STA ram_0000_t04
+@done:
+    LDA ram_0774
+    RTS)"},
+            {0, 0xAD0C, 0xAD0F, "    JSR sub_FCB9_check_SE_exit  ; was JSR sub_9CE4 (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAD84, 0xAD87, "    JSR sub_FCC6_check_SW_exit  ; was JSR sub_9CE4 (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA64, 0xAA67, "    JSR sub_FCD3_SW_exit_tiles  ; was LDA ram_0772 (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA92, 0xAA95, "    JSR sub_FCE5_SE_exit_tiles  ; was LDA ram_0774 (GAME_CODE_CHANGES.md #1)"},
+        },
     };
     return patch;
 }
+
+std::vector<const CodePatch*> currentCodePatches() { return {&keyExitTilePatch(), &specialTimingPatch()}; }
 
 }  // namespace sol

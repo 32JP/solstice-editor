@@ -6,6 +6,7 @@
 //   soltool stats     <rom>               space usage and data sanity checks
 //   soltool render    <rom> <id|all> <dir>  render rooms through the emulator (PNG + contact sheets)
 //   soltool edittest  <rom> <dir>         edit a room in memory and check the render changes
+//   soltool exportasm <rom> <dir> [--dry-run]  write the editor's regions into the disassembly
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include <map>
 #include <string>
 
+#include "core/asm_export.hpp"
 #include "core/climber_routes.hpp"
 #include "core/objects.hpp"
 #include "core/room_json.hpp"
@@ -42,6 +44,25 @@ int firstDifference(const Rom& a, const Rom& b) {
     for (std::size_t i = 0; i < x.size(); ++i)
         if (x[i] != y[i]) return static_cast<int>(i);
     return -1;
+}
+
+// Writes the editor-owned regions of a ROM into a disassembly folder (see core/asm_export.hpp).
+int cmdExportAsm(const char* romPath, const char* dir, bool dryRun) {
+    sol::Rom rom;
+    std::string err;
+    if (!rom.load(romPath, &err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    sol::AsmExportResult res;
+    if (!sol::exportToDisassembly(rom, dir, &res, &err, dryRun)) {
+        std::fprintf(stderr, "export failed: %s\n", err.c_str());
+        return 1;
+    }
+    for (const auto& l : res.log) std::printf("%s\n", l.c_str());
+    for (const auto& f : res.changedFiles) std::printf("%s %s\n", dryRun ? "would change" : "changed", f.c_str());
+    if (res.changedFiles.empty()) std::printf("no changes\n");
+    return 0;
 }
 
 int cmdRoundtrip(const char* path, bool compact) {
@@ -560,7 +581,8 @@ void usage() {
                  "  soltool roundtrip <rom> [--compact]\n"
                  "  soltool jsontest  <rom>\n"
                  "  soltool dump      <rom> <out.json>\n"
-                 "  soltool stats     <rom>\n");
+                 "  soltool stats     <rom>\n"
+                 "  soltool exportasm <rom> <disassembly folder> [--dry-run]\n");
 }
 
 }  // namespace
@@ -573,6 +595,7 @@ int main(int argc, char** argv) {
     const std::string cmd = argv[1];
     if (cmd == "roundtrip") return cmdRoundtrip(argv[2], argc > 3 && std::strcmp(argv[3], "--compact") == 0);
     if (cmd == "jsontest") return cmdJsonTest(argv[2]);
+    if (cmd == "exportasm" && argc >= 4) return cmdExportAsm(argv[2], argv[3], argc > 4 && std::strcmp(argv[4], "--dry-run") == 0);
     if (cmd == "dump" && argc >= 4) return cmdDump(argv[2], argv[3]);
     if (cmd == "trace" && argc >= 5) return cmdTrace(argv[2], argv[3], std::atoi(argv[4]));
     if (cmd == "climbcheck") return cmdClimbCheck(argv[2], argc > 3 ? std::atoi(argv[3]) : 2000, argc > 4 ? argv[4] : nullptr);

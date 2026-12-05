@@ -1,5 +1,7 @@
 #include "app/editor_app.hpp"
 
+#include "core/asm_export.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -116,7 +118,7 @@ void EditorApp::selectRoom(int id, bool recordHistory) {
     floorOverride_ = id == 0xE5 && isOriginalE5Floor(work_);
 }
 
-bool EditorApp::saveRomTo(const std::string& path) {
+bool EditorApp::prepareBuiltRom() {
     // Every modified room gets game-generated tile numbers before it is written.
     renderer_.setRevealHiddenExits(true);
     for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
@@ -134,6 +136,11 @@ bool EditorApp::saveRomTo(const std::string& path) {
     doc_.rebuild(&e, &n);
     for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) checkKeyExitTiles(id, nullptr);
     renderedVersion_ = ~0u;  // tile numbers may have changed
+    return true;
+}
+
+bool EditorApp::saveRomTo(const std::string& path) {
+    if (!prepareBuiltRom()) return false;
     std::string err;
     if (!doc_.saveRom(path, &err)) {
         setStatus(err, true);
@@ -141,6 +148,26 @@ bool EditorApp::saveRomTo(const std::string& path) {
     }
     savePath_ = path;
     setStatus("Saved " + path);
+    return true;
+}
+
+bool EditorApp::exportAsmTo(const std::string& dir) {
+    if (!prepareBuiltRom()) return false;
+    std::string err;
+    AsmExportResult res;
+    if (!exportToDisassembly(doc_.builtRom(), dir, &res, &err)) {
+        setStatus("Export to the disassembly failed: " + err, true);
+        return false;
+    }
+    asmDir_ = dir;
+    saveSettings();
+    if (res.changedFiles.empty()) {
+        setStatus("The disassembly in " + dir + " already builds this ROM; nothing changed.");
+    } else {
+        std::string files;
+        for (const auto& f : res.changedFiles) files += (files.empty() ? "" : ", ") + f;
+        setStatus("Exported to " + dir + " (" + files + "); assemble.bat now builds this ROM.");
+    }
     return true;
 }
 
@@ -671,6 +698,15 @@ void EditorApp::drawMenuBar() {
             pathAction_ = PathAction::SaveRom;
             openPathPopup_ = true;
         }
+        if (ImGui::MenuItem("Export to disassembly...", nullptr, false, loaded_)) {
+            pathAction_ = PathAction::ExportAsm;
+            openPathPopup_ = true;
+        }
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("Writes everything this ROM has into the disassembly's bank_*.asm files, so that\n"
+                              "assemble.bat builds exactly this ROM. Needs ca65, ld65 and lua53 (next to the\n"
+                              "disassembly on Windows). The result is checked by assembling it before any file\n"
+                              "is written.");
         ImGui::Separator();
         if (ImGui::MenuItem("Export rooms (JSON)...", nullptr, false, loaded_)) {
             pathAction_ = PathAction::ExportJson;
@@ -805,7 +841,8 @@ void EditorApp::drawMenuBar() {
 
 void EditorApp::drawPathPopup() {
     static const char* const kTitles[] = {"", "Open ROM", "Save ROM As", "Export rooms (JSON)", "Import rooms (JSON)",
-                                          "Import gameplay demo (FCEUX .fm2 movie)", "Choose emulator (program to run the ROM with)"};
+                                          "Import gameplay demo (FCEUX .fm2 movie)", "Choose emulator (program to run the ROM with)",
+                                          "Export to disassembly (folder with bank_*.asm)"};
     if (openPathPopup_) {
         std::string def;
         switch (pathAction_) {
@@ -815,6 +852,10 @@ void EditorApp::drawPathPopup() {
             case PathAction::ImportJson: def = suggestedSavePath(doc_.path()).substr(0, suggestedSavePath(doc_.path()).size() - 4) + ".json"; break;
             case PathAction::ImportDemo: def = demoMoviePath_; break;
             case PathAction::EmulatorPath: def = emulatorPath_; break;
+            case PathAction::ExportAsm:
+                def = !asmDir_.empty() ? asmDir_
+                                       : std::filesystem::absolute(std::filesystem::u8path(doc_.path())).parent_path().u8string();
+                break;
             default: break;
         }
         foundFiles_.clear();
@@ -833,6 +874,12 @@ void EditorApp::drawPathPopup() {
         ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "Unsaved changes in the current ROM will be lost.");
     if (pathAction_ == PathAction::SaveRom)
         ImGui::TextDisabled("Tip: keep the disassembly's _solstice.nes untouched; it is rebuilt by assemble.bat.");
+    if (pathAction_ == PathAction::ExportAsm) {
+        ImGui::TextWrapped("Room data, pointers and climber routes are written as generated text between "
+                           "\"; @soledit\" markers; other changed bytes are edited in place in their original "
+                           "lines; game fixes become \".if FIX_...\" blocks (switches in bank_val.inc).");
+        ImGui::TextDisabled("Takes a few seconds: the disassembly is assembled before and after.");
+    }
     ImGui::SetNextItemWidth(-1);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     bool enter = ImGui::InputText("##p", pathBuf_, sizeof pathBuf_, ImGuiInputTextFlags_EnterReturnsTrue);
@@ -859,6 +906,7 @@ void EditorApp::drawPathPopup() {
                     setStatus("Imported rooms from " + path);
                 }
                 break;
+            case PathAction::ExportAsm: ok = exportAsmTo(path); break;
             case PathAction::ImportDemo: {
                 Fm2Movie m;
                 ok = readFm2(path, m, &err);

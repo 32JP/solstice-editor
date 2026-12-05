@@ -179,6 +179,23 @@ addresses in `../_misc/documentation/extras.txt`.
 Rooms marked `*` in the list are modified; `~` means the room ID shares its data with another ID ("Make independent" splits it).
 File > Export/Import rooms (JSON) keeps your edits independent of the ROM, e.g. across rebuilds of the disassembly.
 
+File > Export to disassembly writes the ROM as it would be saved into the disassembly folder (default: the ROM's
+folder), so that `assemble.bat` builds exactly that ROM. It needs ca65, ld65 and lua53 (shipped next to the disassembly
+on Windows; on PATH elsewhere) and takes a few seconds. It is also `soltool exportasm` (`core/asm_export.*`):
+1. The disassembly is assembled as it is, in a temporary copy, to see what it holds now.
+2. Room data and its pointers (`bank_FF.asm`) and the climber routes are written as generated, commented text between
+   `; @soledit begin <name>` / `; @soledit end <name>` markers (later exports replace what is between them). Room labels
+   are `room_data_XX`; notes about rooms of the original game come from `../_misc/documentation/room data notes.txt`.
+3. Every other changed byte (exit/object rules, teleporters, demos, texts, extras, instruction operands such as the
+   starting lives) is changed in place in its original line: comments and labels stay, `symbol + $0A` keeps its symbol,
+   other symbols become numbers. A line's address is found by sizing the lines in order (some listing prefixes in the
+   disassembly are wrong), so the hex columns of edited lines are updated too.
+4. Game fixes become `.if FIX_<NAME>` blocks with the fixed code and the original lines in `.else`; the switches are in
+   `bank_val.inc` (1 = fixed, 0 = original; a fix turned off is written as 0 and its blocks stay).
+5. The result is assembled and must equal the ROM; only then are files written (only those whose text changed).
+Changed instructions other than the known fixes, bytes inside `.incbin` data and an iNES header that differs are
+refused with the address.
+
 File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
 the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first
 (Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the
@@ -216,7 +233,12 @@ soltool stats     <rom>               space usage and data sanity checks
 soltool render    <rom> <id|all> <dir>  render rooms via the built-in emulator (PNGs + contact sheets)
 soltool edittest  <rom> <dir>         edit room 00 in memory and verify the render changes
 soltool solvetiles <rom> [--normals]  re-derive block tile numbers with the game and compare with the ROM
+soltool exportasm <rom> <dir> [--dry-run]  make the disassembly in <dir> build exactly <rom> (see File > Export to disassembly)
 ```
+
+`asm_export_assembles` (ctest) exports into a copy of the disassembly (`SOLSTICE_DISASM`, default `..`) and assembles
+it: the original ROM, an edited room bank with moved rooms, in-place edits, game fixes on/off, and refused edits. It is
+skipped when the assembler cannot be run.
 
 ## Layout
 

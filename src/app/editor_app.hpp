@@ -92,7 +92,7 @@ private:
         bool operator!=(const Pick& o) const { return !(*this == o); }
     };
     enum class Tool { SelectBlocks, SelectObjects, AddBlock, AddSpecial, AddObject, EditRoute };
-    enum class PathAction { None, OpenRom, SaveRom, ExportJson, ImportJson, ImportDemo, EmulatorPath };
+    enum class PathAction { None, OpenRom, SaveRom, ExportJson, ImportJson, ImportDemo, EmulatorPath, ExportAsm };
 
     // frame parts (editor_app.cpp)
     void handleShortcuts();
@@ -118,7 +118,9 @@ private:
     void commitWork();
     void setTool(Tool t);
     void refreshRender();
-    bool saveRomTo(const std::string& path);  // solves tiles of modified rooms, then saves
+    bool prepareBuiltRom();                    // solves tiles of modified rooms, applies needed fixes
+    bool saveRomTo(const std::string& path);  // prepareBuiltRom, then saves
+    bool exportAsmTo(const std::string& dir); // prepareBuiltRom, then writes it into the disassembly
     bool optimizeTiles();                     // current room ran out of CHR tiles: try shared tiles
     bool checkKeyExitTiles(int id, std::vector<LintIssue>* issues);  // applies the key-exit fix if needed
     bool fixManualTiles(int id, std::vector<LintIssue>* issues);     // corrects wrong manual tiles (undoable)
@@ -409,6 +411,7 @@ private:
     bool settingsReadOnly_ = false;
     std::string lastRom_;       // persisted: opened again on start
     std::string emulatorPath_;  // persisted: Emulator > Run
+    std::string asmDir_;        // persisted: File > Export to disassembly
     struct PalettePreset {
         std::string name;
         std::array<u8, 3> colors{};

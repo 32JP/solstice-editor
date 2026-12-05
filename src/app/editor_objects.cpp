@@ -242,6 +242,7 @@ void EditorApp::loadSettings() {
         demoViewSpeed_ = speed < 0 || speed > 2 ? 1 : speed;
         lastRom_ = j.value("lastRom", std::string());
         emulatorPath_ = j.value("emulator", std::string());
+        asmDir_ = j.value("disassembly", std::string());
         palettePresets_.clear();
         if (j.contains("palettePresets") && j["palettePresets"].is_array())
             for (const auto& p : j["palettePresets"]) {
@@ -261,7 +262,7 @@ void EditorApp::saveSettings() {
     nlohmann::json presets = nlohmann::json::array();
     for (const auto& p : palettePresets_) presets.push_back({{"name", p.name}, {"colors", {p.colors[0], p.colors[1], p.colors[2]}}});
     std::ofstream f(settingsPath_);
-    f << nlohmann::json{{"demoSpeed", demoViewSpeed_}, {"lastRom", lastRom_}, {"emulator", emulatorPath_}, {"palettePresets", presets},{"warnDuplicateItems", warnDuplicateItems_}, {"showIndicators", showIndicators_},
+    f << nlohmann::json{{"demoSpeed", demoViewSpeed_}, {"lastRom", lastRom_}, {"emulator", emulatorPath_}, {"disassembly", asmDir_}, {"palettePresets", presets},{"warnDuplicateItems", warnDuplicateItems_}, {"showIndicators", showIndicators_},
                         {"showShadows", showShadows_}, {"showSpecialGhosts", showSpecialGhosts_}, {"showHiddenObjects", showHiddenObjects_},
                         {"allowOutOfBounds", allowOutOfBounds_}, {"showAllFloorBits", showAllFloorBits_},
                         {"showWorldMap", showWorldMap_}, {"mapMaximized", mapMaximized_}, {"mapMinimized", mapMinimized_},

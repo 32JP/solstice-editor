@@ -25,6 +25,8 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(solcore STATIC
     src/core/rom.cpp
+    src/core/asm_export.cpp
+    src/core/asm_build.cpp
     src/core/room.cpp
     src/core/roombank.cpp
     src/core/room_json.cpp
@@ -175,6 +177,11 @@ add_test(NAME texts_round_trip COMMAND text_test "${SOLSTICE_ROM}")
 add_executable(extras_test tests/extras_test.cpp)
 target_link_libraries(extras_test PRIVATE solcore solemu)
 add_test(NAME extras_round_trip COMMAND extras_test "${SOLSTICE_ROM}")
+set(SOLSTICE_DISASM "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "Folder of the Solstice disassembly (bank_*.asm)")
+add_executable(asm_export_test tests/asm_export_test.cpp)
+target_link_libraries(asm_export_test PRIVATE solcore)
+add_test(NAME asm_export_assembles COMMAND asm_export_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(asm_export_assembles PROPERTIES SKIP_RETURN_CODE 77)
 add_executable(demo_test tests/demo_test.cpp)
 target_link_libraries(demo_test PRIVATE soldoc solrender)
 add_test(NAME demos_match_game COMMAND demo_test "${SOLSTICE_ROM}"
