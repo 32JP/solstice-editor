@@ -209,8 +209,7 @@ const char* const kCutSpeaker[kCutsceneTexts] = {"Princess", "Shadax", "Morbius"
 
 void EditorApp::drawTextWindow() {
     if (!showTexts_) return;
-    ImGui::SetNextWindowSize(ImVec2(1120, 780), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(200, 60), ImGuiCond_FirstUseEver);
+    ui::firstUseWindow(ImVec2(200, 60), ImVec2(1120, 780));
     if (!ImGui::Begin("Edit text", &showTexts_)) {
         ImGui::End();
         return;

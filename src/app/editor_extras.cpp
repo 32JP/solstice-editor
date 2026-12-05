@@ -91,8 +91,7 @@ char g_cheatBuf[256];
 
 void EditorApp::drawExtrasWindow() {
     if (!showExtras_) return;
-    ImGui::SetNextWindowSize(ImVec2(980, 720), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(220, 70), ImGuiCond_FirstUseEver);
+    ui::firstUseWindow(ImVec2(220, 70), ImVec2(980, 720));
     if (!ImGui::Begin("Extras", &showExtras_)) {
         ImGui::End();
         return;
@@ -285,7 +284,7 @@ void EditorApp::drawExtrasWindow() {
                     }
                     ImGui::Text("Chosen tile: $%02X", extrasTile_);
                     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + gs.x);
-                    ImGui::TextDisabled("bank 2 tbl_B058 (incbin/chr/02___B058_B2E7.chr), drawn with the \"CSG Imagesoft Inc.\" colours. "
+                    ImGui::TextDisabled("bank 2 tbl_B058_presents_chr (incbin/chr/02___B058_B2E7.chr), drawn with the \"CSG Imagesoft Inc.\" colours. "
                                         "Edit the graphics in the .chr file with a tile editor.");
                     ImGui::PopTextWrapPos();
                 }

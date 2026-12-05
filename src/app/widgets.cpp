@@ -1,5 +1,6 @@
 #include "app/widgets.hpp"
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 
@@ -29,6 +30,19 @@ void textWrappedDisabled(const char* fmt, ...) {
     va_start(args, fmt);
     textWrappedV(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), fmt, args);
     va_end(args);
+}
+
+void firstUseWindow(ImVec2 pos, ImVec2 size) {
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    const float margin = 8;
+    const ImVec2 lo(vp->WorkPos.x + margin, vp->WorkPos.y + margin);
+    const ImVec2 hi(vp->WorkPos.x + vp->WorkSize.x - margin, vp->WorkPos.y + vp->WorkSize.y - margin);
+    if (size.x > hi.x - lo.x) size.x = hi.x - lo.x;
+    if (size.y > hi.y - lo.y) size.y = hi.y - lo.y;
+    pos.x = std::max(lo.x, std::min(vp->WorkPos.x + pos.x, hi.x - size.x));
+    pos.y = std::max(lo.y, std::min(vp->WorkPos.y + pos.y, hi.y - size.y));
+    ImGui::SetNextWindowPos(pos, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(size, ImGuiCond_FirstUseEver);
 }
 
 ImVec4 nesColor(u8 c) {

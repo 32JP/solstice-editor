@@ -337,8 +337,7 @@ void EditorApp::drawRuleListWindows() {
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit;
 
     if (showExitRules_) {
-        ImGui::SetNextWindowSize(ImVec2(600, 340), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowPos(ImVec2(290, 90), ImGuiCond_FirstUseEver);
+        ui::firstUseWindow(ImVec2(290, 90), ImVec2(600, 340));
         if (ImGui::Begin("Exit rules (all rooms)", &showExitRules_)) {
             ImGui::PushTextWrapPos(0);
             ui::textWrappedDisabled("Bank 0 tbl_9D42_exit_rules: %zu / %d entries. Per room, the first rule whose state matches is used.",
@@ -386,8 +385,7 @@ void EditorApp::drawRuleListWindows() {
     }
 
     if (showObjectRules_) {
-        ImGui::SetNextWindowSize(ImVec2(600, 340), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowPos(ImVec2(320, 450), ImGuiCond_FirstUseEver);
+        ui::firstUseWindow(ImVec2(320, 450), ImVec2(600, 340));
         if (ImGui::Begin("Object rules (all rooms)", &showObjectRules_)) {
             ImGui::PushTextWrapPos(0);
             ui::textWrappedDisabled("Bank 0 tbl_9DD3_object_rules: %zu / %d entries. Every matching rule hides its objects.",

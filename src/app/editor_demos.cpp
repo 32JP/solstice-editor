@@ -117,8 +117,7 @@ void EditorApp::drawDemosWindow() {
         demoViewOn_ = false;
         return;
     }
-    ImGui::SetNextWindowSize(ImVec2(640, 760), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(360, 120), ImGuiCond_FirstUseEver);
+    ui::firstUseWindow(ImVec2(360, 120), ImVec2(640, 760));
     if (!ImGui::Begin("Gameplay demos", &showDemos_)) {
         ImGui::End();
         return;

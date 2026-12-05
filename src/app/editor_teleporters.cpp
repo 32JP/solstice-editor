@@ -314,8 +314,7 @@ bool EditorApp::editsPutObjectsInBlocks() {
 void EditorApp::drawTeleporterWindow() {
     if (!showTeleporters_) return;
     Teleporters& t = workTeleporters_;
-    ImGui::SetNextWindowSize(ImVec2(560, 400), ImGuiCond_FirstUseEver);
-    ImGui::SetNextWindowPos(ImVec2(340, 330), ImGuiCond_FirstUseEver);
+    ui::firstUseWindow(ImVec2(340, 330), ImVec2(560, 400));
     if (!ImGui::Begin("Teleporter table", &showTeleporters_)) {
         ImGui::End();
         return;

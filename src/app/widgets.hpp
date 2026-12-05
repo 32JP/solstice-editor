@@ -10,6 +10,9 @@ ImVec4 nesColor(u8 c);
 // and sentences in resizable windows and panels; not inside auto-resizing windows or tooltips.
 void textWrappedColored(const ImVec4& color, const char* fmt, ...) IM_FMTARGS(2);
 void textWrappedDisabled(const char* fmt, ...) IM_FMTARGS(1);
+// Call before Begin() of a tool window: its first position and size, made smaller and moved so the whole
+// window is inside the app window (a small app window would otherwise cut it off).
+void firstUseWindow(ImVec2 pos, ImVec2 size);
 bool nesColorPicker(const char* id, u8& color);     // swatch; click opens a 64-colour grid
 bool hexByte(const char* label, u8& v, float width = 34);
 bool nibble(const char* label, u8& byte, bool high, int maxValue = 15, float width = 70);
