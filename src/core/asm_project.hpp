@@ -28,7 +28,7 @@ bool assembleProject(const std::string& dir, AsmProjectBuild& out, std::string* 
 
 // Labels from an ld65 debug file (only code/data labels; one entry per bank they are defined in).
 std::vector<AsmLabel> parseLd65Labels(const std::string& debugInfo);
-// The labels named after an address (tbl_9D42..., sub_9CE4..., _off001_BACE_01) that are elsewhere.
+// The labels named after an address (tbl_9D42..., sub_9CE4..., _off001_BACE_01_demo_room_0A) that are elsewhere.
 std::vector<std::string> movedLabels(const std::vector<AsmLabel>& labels);
 
 // Size and modification time of the disassembly's source files, to notice changes made outside the editor.

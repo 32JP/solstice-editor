@@ -2,8 +2,8 @@
 // Tools > Extras: small values and tables outside the rooms. See _misc/documentation/extras.txt.
 //  - starting and after-continue potions and lives (operands in bank 0)
 //  - palettes: Shadax (bank 0 tbl_B7D9), the pause menu (tbl_B7F9), the intro & ending rooms (tbl_86D5_intro_ending_room_palette)
-//  - the "CSG Imagesoft Inc. presents" screen: its two tilemaps (bank 2 _off010_B2E8_49 / _B318_4A,
-//    tiles bank 2 tbl_B058_presents_chr) and palettes (bank 0 tbl_BC30_presents_palette_before before, tbl_BC50_presents_palette_after after "presents" fades in)
+//  - the "CSG Imagesoft Inc. presents" screen: its two tilemaps (bank 2 _off010_B2E8_49_presents_company /
+//    _off010_B318_4A_presents_word, tiles bank 2 tbl_B058_presents_chr) and palettes (bank 0 tbl_BC30_presents_palette_before before, tbl_BC50_presents_palette_after after "presents" fades in)
 //  - the pause menu cheat: lives, potions, length and button sequence (bank 2 enter_cheat, tbl_BC3F)
 // Each group is only read and written when the code around it is the original (its `ok` flag).
 #include <array>

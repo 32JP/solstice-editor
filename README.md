@@ -205,7 +205,7 @@ and that ROM is what you edit; the title says "(disassembly)". In this mode:
   top of the new ROM, assemble again and discard them, or not now (File > Assemble disassembly again does it later).
 - **Code may move:** you can add or remove code and data in the `.asm` files. The labels are read from ld65's debug
   file; labels are named after their address in the original game (`tbl_9D42_exit_rules`, `loc_880A_start_room`,
-  `_off001_BACE_01`), so the editor knows where each part of the game went. Every table, patch site and emulator
+  `_off001_BACE_01_demo_room_0A`), so the editor knows where each part of the game went. Every table, patch site and emulator
   breakpoint it uses is moved by as much as the nearest such label before it (`core/layout.*`), and the code checks
   it already made (does this code still read the table there?) are made at the new places. The status bar says how
   many labels moved.

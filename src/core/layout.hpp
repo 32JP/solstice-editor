@@ -3,7 +3,7 @@
 //
 // The editor knows its tables and patch sites by their address in the original game ($9D42 for the exit
 // rules, ...). A disassembly whose code was changed by hand can have moved them. Its labels are named after
-// their original address (tbl_9D42_exit_rules, loc_880A_start_room, _off001_BACE_01), so the assembler's
+// their original address (tbl_9D42_exit_rules, loc_880A_start_room, _off001_BACE_01_demo_room_0A), so the assembler's
 // labels tell where each part of the original game went: an original address is moved by the same amount as
 // the nearest address-named label at or before it, in the same bank.
 //
@@ -22,7 +22,7 @@ struct AsmLabel {
     u16 value = 0;
 };
 
-// The address in a label's name: "tbl_9D42_exit_rules" -> $9D42, "_off001_BACE_01" -> $BACE; -1 if none.
+// The address in a label's name: "tbl_9D42_exit_rules" -> $9D42, "_off001_BACE_01_demo_room_0A" -> $BACE; -1 if none.
 long addressInName(const std::string& name);
 
 // Use the labels of an assembled disassembly from now on (an empty list: original addresses).
