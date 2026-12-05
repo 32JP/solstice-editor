@@ -1,14 +1,14 @@
 #pragma once
 // Exits and objects that keys, detonators and staff pieces hide or reveal (bank 0).
 //
-//  - 5 staff pieces (sub_9D6F, CMP #room at $9D81): every object of one room is hidden until 5 staff
+//  - 5 staff pieces (sub_9D6F_hide_objects, CMP #room at $9D81): every object of one room is hidden until 5 staff
 //    pieces are collected. The object table below is not used for that room once they are.
-//  - 6 staff pieces (sub_9CE4, CMP #room at $9CEA, CMP #exit at $9CEF): one exit of one room is hidden
+//  - 6 staff pieces (sub_9CE4_check_hidden_exit, CMP #room at $9CEA, CMP #exit at $9CEF): one exit of one room is hidden
 //    until all 6 pieces are collected. The exit table is not used for that room.
-//  - Exit table tbl_9D42 (11 entries of room, item, state, exit + $FF): in that room the exit is hidden
+//  - Exit table tbl_9D42_exit_rules (11 entries of room, item, state, exit + $FF): in that room the exit is hidden
 //    while the item's picked state ($00 = not yet, $FF = picked/triggered) equals the state byte. Only
 //    the first entry of a room whose state matches counts.
-//  - Object table tbl_9DD3 (9 entries of room, item, state, slots + $FF): same test; every matching
+//  - Object table tbl_9DD3_object_rules (9 entries of room, item, state, slots + $FF): same test; every matching
 //    entry hides the object slots in its bit mask (bit 0 = the room's first object).
 // Items are bonus IDs ($C0 + index): keys $D1-$D4, detonators $FE (#1, object $29), $FF (#2, $2B) and
 // $FD (#3, $2D). The tables are followed by code, so they cannot grow.
@@ -30,7 +30,7 @@ constexpr u16 kStaff6RoomOperand = 0x9CEA;
 constexpr u16 kStaff6ExitOperand = 0x9CEF;
 constexpr u8 kNoRoom = 0xFF;  // never the current room: the check is off
 
-// Exit bits as the game passes them to sub_9CE4.
+// Exit bits as the game passes them to sub_9CE4_check_hidden_exit.
 constexpr u8 kExitBitSW = 0x01, kExitBitSE = 0x02, kExitBitNE = 0x04, kExitBitNW = 0x08;
 
 struct TriggerRule {

@@ -50,15 +50,15 @@ struct GameTexts {
     std::array<int, kCutsceneTexts> cutscenePalOf{};
     std::array<int, kCutsceneTexts> cutsceneOrder{};  // entries in ROM order (written back in that order)
 
-    // Title screen credits (bank 2): [0] page 1, [1] page 2; palette bank 0 tbl_BC90 (first 16 bytes).
+    // Title screen credits (bank 2): [0] page 1, [1] page 2; palette bank 0 tbl_BC90_title_palette_2 (first 16 bytes).
     std::array<TextBlock, 2> title;
     std::array<u8, 16> titlePal{};
 
-    TextBlock gameOver, continues;  // bank 2 tbl_A7D5, tbl_A85E
-    TextBlock staffMessage;         // bank 2 tbl_8786
-    TextBlock endScreen;            // bank 1 tbl_BDBF ("The end" and the statistics)
+    TextBlock gameOver, continues;  // bank 2 tbl_A7D5, tbl_A85E_continue_text
+    TextBlock staffMessage;         // bank 2 tbl_8786_staff_pieces_text
+    TextBlock endScreen;            // bank 1 tbl_BDBF_the_end_screen_text ("The end" and the statistics)
 
-    // Ending credits (bank 1): 24-character lines; an empty line is a blank one. Palette bank 0 tbl_BC70.
+    // Ending credits (bank 1): 24-character lines; an empty line is a blank one. Palette bank 0 tbl_BC70_the_end_palette.
     std::vector<std::vector<u8>> credits;
     std::array<u8, 16> endPal{};
 

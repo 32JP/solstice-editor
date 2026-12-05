@@ -323,7 +323,7 @@ void EditorApp::drawTeleporterWindow() {
     const RoomBank& bank = doc_.bank();
     if (!t.loaded) ui::textWrappedColored(kWarnText, "This ROM's teleporter code or table is not the known one: it cannot be edited.");
     ImGui::BeginDisabled(!t.loaded);
-    ui::textWrappedDisabled("Bank 0 tbl_9564: %zu / %zu pairs. The rooms of a pair lead to each other.", t.entries.size() / 2, kMaxTeleporterEntries / 2);
+    ui::textWrappedDisabled("Bank 0 tbl_9564_teleporter_pairs: %zu / %zu pairs. The rooms of a pair lead to each other.", t.entries.size() / 2, kMaxTeleporterEntries / 2);
     int remove = -1;
     if (ImGui::BeginTable("pairs", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("Pair");

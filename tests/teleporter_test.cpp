@@ -1,4 +1,4 @@
-// What the game's teleporter code ($950A, tbl_9564) really does, played in the emulator.
+// What the game's teleporter code ($950A, tbl_9564_teleporter_pairs) really does, played in the emulator.
 // Results are written up in _misc/documentation/teleporters.txt.
 #include <cstdio>
 #include <string>

@@ -81,7 +81,7 @@ Objects: the ID list only offers objects that work (see `tools/gen_object_names.
 commented out but marked "unused"). Indicators (View > Object indicators, I) show the room-data direction of objects that
 use it (not items, blocks, crystal balls or spike balls) and their behaviour: `?` random, `!` chases, arrows for back-and-forth movers and platforms, turning direction for $01/$02, the
 waypoint route of wall climbers, the Z range of spike balls and moving blocks, a down arrow for blocks that sink, and
-labels for staff pieces, keys, detonators, credits, hats and potions. Credit checkpoints (bank 0 `tbl_9674`) follow
+labels for staff pieces, keys, detonators, credits, hats and potions. Credit checkpoints (bank 0 `tbl_9674_credit_checkpoints`) follow
 the credits automatically and each credit can be placed only once; placing a second copy of a hat, potion, staff
 piece or the magic boots shows a warning that can be switched off (settings are stored in the user's SDL preferences folder).
 Objects above the floor or a block get a shadow on the surface below them (View > Object shadows). Objects the game
@@ -109,7 +109,7 @@ Special blocks: blocks that disappear or appear when touched are drawn half tran
 blocks), marked with a red X (disappearing) or a green ! (appearing) on the top block of each stack. Escalators show
 an arrow for the direction they push Shadax, and teleporters (Shadax is drawn on them) are labelled only when they
 have no destination or are one-way. Their destination is also listed in
-the Room tab's Exits (from the teleporter table, bank 0 `tbl_9564`: pairs of rooms that send you to each other).
+the Room tab's Exits (from the teleporter table, bank 0 `tbl_9564_teleporter_pairs`: pairs of rooms that send you to each other).
 "Teleporter table..." (Room tab, below the teleporter) lists the 3 pairs, removes them and links the room's teleporter
 with that of another room. The arrival points follow the teleporter blocks. Removing a room's teleporter asks whether its
 pair stays: the other room's teleporter is then one-way (labelled "one-way"). Shadax is drawn where he arrives; in the

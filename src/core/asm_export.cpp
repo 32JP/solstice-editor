@@ -933,6 +933,79 @@ int bankOfFile(const std::string& name) {
     return -1;
 }
 
+bool isSymChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+
+// The label defined by `line` ("name:" at the start), or "".
+std::string labelOf(const std::string& line) {
+    std::size_t i = 0;
+    while (i < line.size() && isSymChar(line[i])) ++i;
+    if (i == 0 || i >= line.size() || line[i] != ':' || std::isdigit(static_cast<unsigned char>(line[0]))) return {};
+    return line.substr(0, i);
+}
+
+// Fills in "{name@XXXX}" references in a game fix's asm text, so phase-3 label renames in the
+// disassembly never break it: the name is used if the disassembly still defines it, otherwise the
+// name that is there now: for "ram_..." the bank_ram.inc symbol equal to $XXXX, for anything else
+// the code label at CPU address $XXXX (found by the listing prefix of the line after the label).
+bool resolveFixRefs(const std::string& code, const std::vector<const AsmFile*>& codeFiles, const AsmFile& ram,
+                    std::string* out, std::string* error) {
+    out->clear();
+    for (std::size_t p = 0;;) {
+        const std::size_t open = code.find('{', p);
+        if (open == std::string::npos) {
+            out->append(code, p, std::string::npos);
+            return true;
+        }
+        const std::size_t close = code.find('}', open);
+        const std::size_t at = code.find('@', open);
+        if (close == std::string::npos || at == std::string::npos || at > close) {
+            if (error) *error = "bad reference in fix code near \"" + code.substr(open, 30) + "\"";
+            return false;
+        }
+        out->append(code, p, open - p);
+        const std::string name = code.substr(open + 1, at - open - 1);
+        const unsigned long addr = std::strtoul(code.substr(at + 1, close - at - 1).c_str(), nullptr, 16);
+        std::string found, byAddr;
+        if (name.rfind("ram_", 0) == 0) {
+            for (const auto& raw : ram.lines) {
+                const std::string l = trim(raw);
+                std::size_t i = 0;
+                while (i < l.size() && isSymChar(l[i])) ++i;
+                const std::string sym = l.substr(0, i);
+                const std::size_t eq = l.find('=', i);
+                if (sym.empty() || eq == std::string::npos || trim(l.substr(i, eq - i)) != "") continue;
+                if (sym == name) found = sym;
+                long v = -1;
+                if (byAddr.empty() && parseNumber(trim(stripComment(l.substr(eq + 1))), &v) && v == static_cast<long>(addr))
+                    byAddr = sym;
+            }
+        } else {
+            for (const AsmFile* f : codeFiles) {
+                for (std::size_t i = 0; i < f->lines.size(); ++i) {
+                    const std::string sym = labelOf(f->lines[i]);
+                    if (sym.empty()) continue;
+                    if (sym == name) found = sym;
+                    if (!byAddr.empty()) continue;
+                    for (std::size_t j = i + 1; j < f->lines.size() && j < i + 8; ++j) {
+                        const long off = asmListingOffset(f->lines[j], nullptr);
+                        if (off < 0) continue;
+                        const long rel = off - static_cast<long>(Rom::kHeaderSize);
+                        if (0x8000 + rel % static_cast<long>(Rom::kBankSize) == static_cast<long>(addr)) byAddr = sym;
+                        break;
+                    }
+                }
+            }
+        }
+        const std::string use = !found.empty() ? found : byAddr;
+        if (use.empty()) {
+            if (error) *error = "fix code needs " + name + " ($" + hx4(static_cast<unsigned>(addr)) + "), which the disassembly does not define";
+            return false;
+        }
+        out->append(use);
+        p = close + 1;
+    }
+}
+
 std::string where(long off) {
     const long rel = off - static_cast<long>(Rom::kHeaderSize);
     return "bank " + std::to_string(rel / static_cast<long>(Rom::kBankSize)) + " " +
@@ -1018,6 +1091,8 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
     // 1b. Game fixes: each code block becomes ".if FIX_x / patched code / .else / original lines /
     // .endif"; the switches are in bank_val.inc.
     std::vector<std::pair<std::string, bool>> switches;
+    AsmFile ramInc, fixedBank;  // for the fix code's label references
+    if (!loadAsm(base + "bank_ram.inc", ramInc, error) || !loadAsm(base + "bank___FE00_FFF9.asm", fixedBank, error)) return false;
     for (const CodePatch* p : currentCodePatches()) {
         if (!p->asmSymbol || p->asmBlocks.empty()) continue;
         const PatchState state = patchState(rom, *p);
@@ -1097,7 +1172,9 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
                 std::vector<u8> pad(rom.bytes().begin() + from, rom.bytes().begin() + s);
                 gen.push_back(bytesLine(pad.begin(), pad.end(), "unchanged"));
             }
-            std::stringstream code(blk.code);
+            std::string resolved;
+            if (!resolveFixRefs(blk.code, {&f, &fixedBank}, ramInc, &resolved, &why)) return fail(why);
+            std::stringstream code(resolved);
             for (std::string line; std::getline(code, line);) gen.push_back(line);
             if (to > e) {
                 std::vector<u8> pad(rom.bytes().begin() + e, rom.bytes().begin() + to);

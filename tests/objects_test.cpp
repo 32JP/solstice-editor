@@ -153,7 +153,7 @@ int main(int argc, char** argv) {
             int room;
             unsigned mask;
         };
-        // Editor view: objects that change state. tbl_9DD3: $0C key D1 -> objects 1+2; $E4/$46/$FA the
+        // Editor view: objects that change state. tbl_9DD3_object_rules: $0C key D1 -> objects 1+2; $E4/$46/$FA the
         // detonator (object 2; object 1 is the triggered detonator, never drawn); $E0 all.
         for (const Want w : {Want{0x0C, 0x3}, Want{0xE4, 0x2}, Want{0x46, 0x2}, Want{0xFA, 0x2}, Want{0x11, 0x0}}) {
             const RoomRender r = rr.render(w.room, prg);
@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
              {0xEB, "C1"}, {0xF2, "C8"}, {0x29, "D1"}, {0x2A, ""}, {0x2D, "D3"}, {0x80, ""}, {0x14, ""}})
         CHECK(objectMapLabel(static_cast<u8>(id)) == label);
 
-    // --- teleporters (tbl_9564): pairs send you to the other room --------------------------------
+    // --- teleporters (tbl_9564_teleporter_pairs): pairs send you to the other room --------------------------------
     {
         CHECK(readTeleporterTable(rom).size() == 6);
         const auto b2 = teleporterDestination(readTeleporterTable(rom), 0xB2), c3 = teleporterDestination(readTeleporterTable(rom), 0xC3);
@@ -233,7 +233,7 @@ int main(int argc, char** argv) {
         }
     }
 
-    // --- keys, detonators, staff pieces (bank 0 tbl_9D42, tbl_9DD3, sub_9CE4, sub_9D6F) ------------
+    // --- keys, detonators, staff pieces (bank 0 tbl_9D42_exit_rules, tbl_9DD3_object_rules, sub_9CE4_check_hidden_exit, sub_9D6F_hide_objects) ------------
     {
         const TriggerTables t = readTriggerTables(rom);
         CHECK(t.loaded && t.exits.size() == 11 && t.objects.size() == 9);

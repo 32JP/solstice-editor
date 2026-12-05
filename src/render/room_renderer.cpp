@@ -35,7 +35,7 @@ RoomRender RoomRenderer::render(int roomId, const std::vector<std::uint8_t>& prg
     return render(roomId, prg, nullptr);
 }
 
-// Called at sub_AB4F for each tile of a normal block. For manual tiles with a stored number T:
+// Called at sub_AB4F_build_block_tile for each tile of a normal block. For manual tiles with a stored number T:
 //   - T >= counter: the game creates a new tile at the counter and draws T, so T must equal it;
 //   - T <  counter: the game reuses tile T as is, so T must look exactly like the tile the game
 //                   would build here (block graphics over what is underneath).
@@ -79,7 +79,7 @@ bool RoomRenderer::roomMayHideObjects(const std::vector<std::uint8_t>& prg, int 
     auto rd = [&](unsigned a) { return prg[(a - 0x8000u) & 0x7FFFu]; };  // bank 0
     if (rd(0x9D6F) != 0xAD) return false;                                // routine moved/patched: unknown
     if (rd(0x9D81) == roomId) return true;                               // CMP #$E0 (staff pieces room)
-    const unsigned table = rd(0x9D75) | (rd(0x9D79) << 8);              // LDA #< / LDA #> tbl_9DD3
+    const unsigned table = rd(0x9D75) | (rd(0x9D79) << 8);              // LDA #< / LDA #> tbl_9DD3_object_rules
     for (unsigned a = table, n = 0; n < 64 && a >= 0x8000 && a + 3 <= 0xFFFF; a += 4, ++n) {
         if (rd(a) == 0xFF) break;
         if (rd(a) == roomId) return true;
@@ -146,7 +146,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
         }
     }
     if (exitMask_ >= 0 && nes.prg()[kExitCheckPc - 0x8000u] == 0x48) {
-        // sub_9CE4 gets A = the exit's bit and returns Z set to hide it. Replace it with:
+        // sub_9CE4_check_hidden_exit gets A = the exit's bit and returns Z set to hide it. Replace it with:
         // AND #mask / BEQ +3 / LDA #$00 / RTS / LDA #$FF / RTS
         const std::uint8_t stub[] = {0x29, static_cast<std::uint8_t>(exitMask_ & 0x0F), 0xF0, 0x03, 0xA9, 0x00, 0x60, 0xA9, 0xFF, 0x60};
         std::copy(std::begin(stub), std::end(stub), nes.prg().begin() + (kExitCheckPc - 0x8000u));
@@ -231,7 +231,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
             nes.poke(static_cast<std::uint16_t>(0x35 + x), static_cast<std::uint8_t>(x << 4));
         }
     } else if (mayHide) {
-        // sub_9D6F has run: hidden objects have their slot ID cleared (sub_9E92). The room's
+        // sub_9D6F_hide_objects has run: hidden objects have their slot ID cleared (sub_9E92). The room's
         // objects fill slots 1..n in data order (sub_9AB4), so compare against the data count.
         const int count = nes.ram()[0x07AF];  // ram_obj_counter
         for (int k = 0; k < count && k < 8; ++k)

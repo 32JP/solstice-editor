@@ -19,6 +19,10 @@ struct PatchEdit {
 
 // The patched code as ca65 source, for the ASM export: each block replaces bank `bank`
 // [start, end) and must assemble to exactly the patched bytes there (the export checks this).
+// Symbols of the disassembly are written "{name@XXXX}": the export uses `name` if the disassembly
+// still defines it, otherwise the name it has now (ram_*: the bank_ram.inc symbol equal to $XXXX;
+// others: the code label at CPU address $XXXX). So renaming labels in the disassembly never breaks
+// the fixes.
 struct PatchAsmBlock {
     int bank;
     u16 start, end;
@@ -44,7 +48,7 @@ bool revertPatch(Rom& rom, const CodePatch& patch);
 // "Stable tiles for key-locked exits".
 //
 // A visible SE/SW exit makes the room loader allocate 4 CHR tiles for its threshold graphics
-// (sub_AA64), after the normal blocks and before the special blocks. When a key/detonator
+// (sub_AA64_SW_SE_exit_tiles), after the normal blocks and before the special blocks. When a key/detonator
 // keeps that exit hidden, those 4 tiles are not allocated, so every special block's tiles
 // land 4 numbers lower than the numbers stored in the room data and show up as garbage
 // (room $B2's teleporter in the original game). The patch marks a hidden front exit with
@@ -56,8 +60,8 @@ const CodePatch& keyExitTilePatch();
 // "Special block check after the screen is back on".
 //
 // Below the room, the main loop turns rendering off at the sprite 0 hit ($8922), then runs the
-// special block check for Shadax and its effect (sub_9482: escalator push, spikes, ...) and the
-// death / teleport step (sub_9694), and only then turns rendering back on ($8959-$8969). With
+// special block check for Shadax and its effect (sub_9482_special_block_check: escalator push, spikes, ...) and the
+// death / teleport step (sub_9694_check_death_or_teleport), and only then turns rendering back on ($8959-$8969). With
 // Shadax on an escalator late in the special block list that takes too long: rendering comes
 // back on in the next frame, the room shakes and sprites break up
 // (_misc/documentation/special block limits.txt). The patch turns rendering back on first and

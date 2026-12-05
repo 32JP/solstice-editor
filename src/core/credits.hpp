@@ -1,5 +1,5 @@
 #pragma once
-// Credit checkpoints (bank 0 tbl_9674): where Shadax restarts after using credit N.
+// Credit checkpoints (bank 0 tbl_9674_credit_checkpoints): where Shadax restarts after using credit N.
 // 8 entries x (room ID, X, Y, Z). X/Y are the credit object's game coordinates; Z is the
 // respawn height: $18 on the floor, $18 + 8 * (z + 1) on top of a block at level z.
 #include <array>

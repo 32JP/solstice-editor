@@ -91,11 +91,13 @@ int main(int argc, char** argv) {
     }
     CHECK(before == romBytes(original));
 
-    // 1. Original ROM: first export converts the regions, the result assembles to the same ROM.
+    // 1. Original ROM: the first export converts the regions (nothing changes if the disassembly was
+    // already converted), the result assembles to the same ROM.
+    const bool converted = readFile(work / "bank_FF.asm").find("; @soledit begin room_data") != std::string::npos;
     AsmExportResult res;
     CHECK(exportToDisassembly(original, work.string(), &res, &err, false, &t));
     if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
-    CHECK(res.changedFiles.size() == 1);
+    CHECK(res.changedFiles.size() == (converted ? 0u : 1u));
     const std::string text1 = readFile(work / "bank_FF.asm");
     CHECK(text1.find("; @soledit begin room_data") != std::string::npos);
     CHECK(text1.find("; @soledit begin room_pointers") != std::string::npos);

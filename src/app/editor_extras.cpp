@@ -156,7 +156,7 @@ void EditorApp::drawExtrasWindow() {
                 static const char* const kPause[8] = {"Map", "Hats", "Staff pieces", "Green boxes",
                                                       "Blue potion", "Purple potion", "Yellow potion", "Green potion"};
                 for (int s = 0; s < 8; ++s) changed |= paletteRow(kPause[s], e.pausePal.data(), s, s >= 4 ? "Sprite palette" : "Background palette");
-                ImGui::SeparatorText("Intro & ending rooms (bank 0 tbl_86D5)");
+                ImGui::SeparatorText("Intro & ending rooms (bank 0 tbl_86D5_intro_ending_room_palette)");
                 note("Used instead of the room's own palette in the rooms of the opening and the ending.");
                 changed |= backgroundRow(e.introPal.data());
                 changed |= paletteRow("Room", e.introPal.data(), 0);
@@ -173,10 +173,10 @@ void EditorApp::drawExtrasWindow() {
                 const float scale = 2.f;
                 const auto& pal = extrasPresentsPal_ ? e.presentsPalAfter : e.presentsPal;
                 ImGui::BeginGroup();
-                ui::textWrappedDisabled("Left click places the chosen tile, right click picks one. Shift + drag moves the sprite.");
-                if (ImGui::RadioButton("Before \"presents\" fades in (tbl_BC30)", extrasPresentsPal_ == 0)) extrasPresentsPal_ = 0;
+                ImGui::TextDisabled("Left click places the chosen tile, right click picks one. Shift + drag moves the sprite.");
+                if (ImGui::RadioButton("Before \"presents\" fades in", extrasPresentsPal_ == 0)) extrasPresentsPal_ = 0;
                 ImGui::SameLine();
-                if (ImGui::RadioButton("After (tbl_BC50)", extrasPresentsPal_ == 1)) extrasPresentsPal_ = 1;
+                if (ImGui::RadioButton("After it (palettes below)", extrasPresentsPal_ == 1)) extrasPresentsPal_ = 1;
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 const ImVec2 o = ImGui::GetCursorScreenPos();
                 const ImVec2 size(256 * scale, 240 * scale);
@@ -333,7 +333,7 @@ void EditorApp::drawExtrasWindow() {
                         ImGui::TableNextColumn();
                         ImGui::PushID(k);
                         auto& p = k ? e.presentsPalAfter : e.presentsPal;
-                        ImGui::TextUnformatted(k ? "After (bank 0 tbl_BC50)" : "Before (bank 0 tbl_BC30)");
+                        ImGui::TextUnformatted(k ? "After (bank 0 tbl_BC50_presents_palette_after)" : "Before (bank 0 tbl_BC30_presents_palette_before)");
                         changed |= backgroundRow(p.data());
                         changed |= paletteRow("Lines", p.data(), 0, "Rows outside the logo's middle: the lines above and below it");
                         changed |= paletteRow("CSG Imagesoft Inc.", p.data(), 1);

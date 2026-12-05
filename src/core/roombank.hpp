@@ -40,7 +40,7 @@ struct RoomBank {
     std::vector<Room> rooms;
     std::array<int, RoomBankLayout::kRoomCount> idToRoom{};
     std::vector<Chunk> layout;
-    // Credit checkpoint table (bank 0 tbl_9674), kept with the rooms because it follows them.
+    // Credit checkpoint table (bank 0 tbl_9674_credit_checkpoints), kept with the rooms because it follows them.
     CreditTable credits{};
     // Wall-climber waypoint routes (bank 3, right after the room data region).
     ClimberRoutes routes;

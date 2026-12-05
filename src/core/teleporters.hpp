@@ -1,5 +1,5 @@
 #pragma once
-// Teleporters (bank 0 tbl_9564, read by the code at $951F).
+// Teleporters (bank 0 tbl_9564_teleporter_pairs, read by the code at $951F).
 //
 // The table holds pairs of 4-byte entries (room, X, Y, Z) and ends with $FF. When Shadax uses a
 // teleporter block in a room that matches one entry of a pair, he is sent to the OTHER entry:

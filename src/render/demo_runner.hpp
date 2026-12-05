@@ -16,11 +16,11 @@ namespace sol {
 class DemoRunner {
 public:
     static constexpr u16 kDemoStartPc = 0x80B1;      // JSR sub_87E3_gameplay_demos_in_intro
-    static constexpr u16 kTickPc = 0x8894;           // JSR sub_BBA0 (game loop)
+    static constexpr u16 kTickPc = 0x8894;           // JSR sub_BBA0_demo_buttons (game loop)
     static constexpr u16 kTickDonePc = 0x8897;       // LDA ram_copy_buttons
-    static constexpr u16 kPauseTickPc = 0x8AFD;      // JSR sub_BBA0 (an item's message)
+    static constexpr u16 kPauseTickPc = 0x8AFD;      // JSR sub_BBA0_demo_buttons (an item's message)
     static constexpr u16 kPauseTickDonePc = 0x8B00;  // LDA ram_copy_buttons
-    static constexpr u16 kRoomEntryPc = 0x880A;      // loc_880A: a demo reads a command here
+    static constexpr u16 kRoomEntryPc = 0x880A;      // loc_880A_start_room: a demo reads a command here
     static constexpr u16 kRoomResetPc = 0x882E;      // STA ram_frm_cnt (frames in the room = 0)
     static constexpr u16 kEndPc = 0x889D;            // RTS: the demo gave $FF
     static constexpr u16 kJumpPc = 0xA4C9;           // LDA ram_jump_height: A starts a jump

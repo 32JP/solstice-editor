@@ -106,7 +106,7 @@ struct PpuRun {
     bool flagSet = false;  // the detonator's "triggered" bit in CHR-RAM
 };
 
-// Room $01 with 16 escalators (Shadax riding the last, so sub_9482 does the most work), a detonator
+// Room $01 with 16 escalators (Shadax riding the last, so sub_9482_special_block_check does the most work), a detonator
 // triggered after a few frames: $079C = $FE (detonator #1), which the main loop stores as a bit in
 // CHR-RAM through $2006/$2007 (bank 2 $8065): $FE - $C0 = $3E -> $1FC8 + 7 = $1FCF, bit $02.
 static PpuRun detonatorRun(const Document& doc, const Nes& base, bool patch) {

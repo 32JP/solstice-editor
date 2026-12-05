@@ -2,7 +2,7 @@
 // Pixel-exact room rendering by running Solstice's own room loader in the embedded emulator.
 //
 // init() boots the ROM headless, presses Start until the game reaches its room-entry code
-// (bank 0 $8E3A: LDA ram_current_room / JSR sub_A754) and keeps that machine state as a
+// (bank 0 $8E3A: LDA ram_current_room / JSR sub_A754_load_room) and keeps that machine state as a
 // snapshot. render() restores the snapshot, swaps in the (possibly edited) PRG data, sets
 // the room ID and lets the game build and display the room.
 #include <array>
@@ -32,11 +32,11 @@ struct RoomRender {
     // allocates block tiles upwards from $81; past $FF it wraps and overwrites wall/floor tiles.
     int tileCounter = -1;
     int tileCounterBeforeSpecials = -1;  // same, after normal blocks and exit graphics
-    int tilesAllocated = 0;              // exact number of tile allocations (sub_AC01 calls)
+    int tilesAllocated = 0;              // exact number of tile allocations (sub_AC01_allocate_chr_tile calls)
     bool tilesOverflowed() const { return tilesAllocated > kMaxBlockTiles; }
     int blockTilesUsed() const { return tilesAllocated; }
     static constexpr int kMaxBlockTiles = 0x100 - 0x81;  // $81-$FF
-    // Objects the game hides when the room is entered (sub_9D6F: key $D1, detonators, room $E0's
+    // Objects the game hides when the room is entered (sub_9D6F_hide_objects: key $D1, detonators, room $E0's
     // five staff pieces). Bit k = the room's object k (game object slot k + 1). When any are hidden
     // and RoomRenderer::setShowHiddenObjects is on, allObjectsImage is the same frame rendered with
     // the hide check skipped (else empty).
@@ -72,10 +72,10 @@ public:
     static constexpr std::uint16_t kLoaderReturnPc = 0x8E3F;
     static constexpr std::uint16_t kCurrentRoomAddr = 0x0015;
     static constexpr std::uint16_t kStoreHelperPc = 0xFEFB;  // sub_inc_0x007F0B
-    static constexpr std::uint16_t kBlocksBuiltPc = 0xA81B;     // bank 0, after JSR sub_A826
-    static constexpr std::uint16_t kSpecialsStartPc = 0xA818;   // bank 0, JSR sub_A826 (special blocks)
-    static constexpr std::uint16_t kAllocTilePc = 0xAC01;       // bank 0, sub_AC01: allocate a CHR tile
-    static constexpr std::uint16_t kManualTilePc = 0xAB4F;      // bank 0, sub_AB4F: one normal-block tile
+    static constexpr std::uint16_t kBlocksBuiltPc = 0xA81B;     // bank 0, after JSR sub_A826_build_special_blocks
+    static constexpr std::uint16_t kSpecialsStartPc = 0xA818;   // bank 0, JSR sub_A826_build_special_blocks (special blocks)
+    static constexpr std::uint16_t kAllocTilePc = 0xAC01;       // bank 0, sub_AC01_allocate_chr_tile: allocate a CHR tile
+    static constexpr std::uint16_t kManualTilePc = 0xAB4F;      // bank 0, sub_AB4F_build_block_tile: one normal-block tile
     static constexpr std::uint16_t kManualProbePc = 0xAB5D;     // bank 0, tile built into RAM $BD-$CC
 
     // ines: full ROM image used to boot. Returns false (with error) if the game never reaches a room.
@@ -150,16 +150,16 @@ public:
     static constexpr std::uint16_t kExitRevealTable = 0x9D42;  // bank 0, 4-byte entries, $FF ends
     // Also render the room with every object shown when the game hides some (see RoomRender).
     void setShowHiddenObjects(bool on) { showHidden_ = on; }
-    static constexpr std::uint16_t kHideObjectsPc = 0x9D6F;    // bank 0, sub_9D6F
-    // Whether sub_9D6F can hide objects in this room (room $E0 check or a tbl_9DD3 entry).
+    static constexpr std::uint16_t kHideObjectsPc = 0x9D6F;    // bank 0, sub_9D6F_hide_objects
+    // Whether sub_9D6F_hide_objects can hide objects in this room (room $E0 check or a tbl_9DD3_object_rules entry).
     static bool roomMayHideObjects(const std::vector<std::uint8_t>& prg, int roomId);
     // Object slots (bit k = object k) that keys/detonators/staff pieces hide or reveal in a room.
     static unsigned conditionalObjectSlots(const std::vector<std::uint8_t>& prg, int roomId);
 
-    // Exits: -1 = the game's own check (default). Otherwise sub_9CE4 is replaced (emulator copy only)
+    // Exits: -1 = the game's own check (default). Otherwise sub_9CE4_check_hidden_exit is replaced (emulator copy only)
     // so that exactly the exits in this mask (1 SW, 2 SE, 4 NE, 8 NW) are hidden; 0 shows them all.
     void setExitMask(int mask) { exitMask_ = mask; }
-    static constexpr std::uint16_t kExitCheckPc = 0x9CE4;  // bank 0, sub_9CE4
+    static constexpr std::uint16_t kExitCheckPc = 0x9CE4;  // bank 0, sub_9CE4_check_hidden_exit
 
 private:
     static void checkManualTile(emu::Nes& nes, RoomRender& out);

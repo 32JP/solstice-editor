@@ -1,9 +1,9 @@
 #pragma once
 // Tools > Extras: small values and tables outside the rooms. See _misc/documentation/extras.txt.
 //  - starting and after-continue potions and lives (operands in bank 0)
-//  - palettes: Shadax (bank 0 tbl_B7D9), the pause menu (tbl_B7F9), the intro & ending rooms (tbl_86D5)
+//  - palettes: Shadax (bank 0 tbl_B7D9), the pause menu (tbl_B7F9), the intro & ending rooms (tbl_86D5_intro_ending_room_palette)
 //  - the "CSG Imagesoft Inc. presents" screen: its two tilemaps (bank 2 _off010_B2E8_49 / _B318_4A,
-//    tiles bank 2 tbl_B058) and palettes (bank 0 tbl_BC30 before, tbl_BC50 after "presents" fades in)
+//    tiles bank 2 tbl_B058) and palettes (bank 0 tbl_BC30_presents_palette_before before, tbl_BC50_presents_palette_after after "presents" fades in)
 //  - the pause menu cheat: lives, potions, length and button sequence (bank 2 enter_cheat, tbl_BC3F)
 // Each group is only read and written when the code around it is the original (its `ok` flag).
 #include <array>
@@ -34,12 +34,12 @@ struct GameExtras {
     bool palettesOk = false;
     std::array<u8, 32> playerPal{};  // tbl_B7D9: only sprite palette 0 (Shadax) is edited
     std::array<u8, 32> pausePal{};   // tbl_B7F9
-    std::array<u8, 32> introPal{};   // tbl_86D5
+    std::array<u8, 32> introPal{};   // tbl_86D5_intro_ending_room_palette
 
     // "CSG Imagesoft Inc. presents".
     bool presentsOk = false;
     PresentsMap logo, presents;
-    std::array<u8, 32> presentsPal{}, presentsPalAfter{};  // tbl_BC30 (also game over & continue), tbl_BC50
+    std::array<u8, 32> presentsPal{}, presentsPalAfter{};  // tbl_BC30_presents_palette_before (also game over & continue), tbl_BC50_presents_palette_after
     // The sprite the game puts over the tilemap (operands in con_bsw_1B, bank 2 $B025-$B036): OAM Y
     // (drawn one line lower; $EF and up hide it), X and tile (sprite palette 0).
     u8 spriteX = 0x8A, spriteY = 0x64, spriteTile = 0x28;

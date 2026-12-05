@@ -34,14 +34,14 @@ struct Demos {
 
 // --- Making demo input from a recording (core/fm2.hpp, render/demo_runner.hpp) -------------------
 //
-// The demo player (sub_BBA0) runs once per game tick and gives the game its buttons:
+// The demo player (sub_BBA0_demo_buttons) runs once per game tick and gives the game its buttons:
 //   - waiting ($FE n): the tick the command is read gives the previous command's buttons again,
 //     then n-1 ticks nothing; the next command is read on the tick the count runs out;
 //   - A/B (or any value with $40/$80): one tick, the next command is read on the following tick;
 //   - a direction holds until Shadax's coordinate equals the second byte: Y for right ($01, Y+2 a
 //     tick) and left ($02), X for down ($04, X+2) and up ($08). The check comes before he moves;
 //   - $FF ends the demo. Every room entry (also a restart after death, or the end of an item's
-//     message) reads one more command whose buttons are not used (loc_880A), and starting the demo
+//     message) reads one more command whose buttons are not used (loc_880A_start_room), and starting the demo
 //     reads one (sub_BA8F).
 // Value $00 with a coordinate acts as a direction that gives no buttons.
 struct DemoEvent {

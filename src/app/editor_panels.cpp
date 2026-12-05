@@ -310,7 +310,7 @@ void EditorApp::drawExitsSection() {
         }
         ImGui::PopID();
     }
-    // Teleporter (bank 0 tbl_9564): only shown when the room has a teleporter block.
+    // Teleporter (bank 0 tbl_9564_teleporter_pairs): only shown when the room has a teleporter block.
     if (hasTeleporter()) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted("teleporter");
@@ -328,7 +328,7 @@ void EditorApp::drawExitsSection() {
             ImGui::SameLine(250);
             ImGui::TextDisabled("arrive X %d Y %d Z %d", t->x, t->y, t->z);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("From the teleporter table (bank 0 tbl_9564): pairs of rooms that teleport to each other.\n"
+                ImGui::SetTooltip("From the teleporter table (bank 0 tbl_9564_teleporter_pairs): pairs of rooms that teleport to each other.\n"
                                   "Game coordinates of where Shadax appears in room $%02X.", t->room);
         } else {
             ImGui::TextColored(ImVec4(1, 0.6f, 0.3f, 1), "not in the teleporter table: does nothing");
@@ -410,7 +410,7 @@ void EditorApp::drawObjectsTab() {
             const CreditCheckpoint& c = doc_.bank().credits[static_cast<std::size_t>(info.creditIndex)];
             ImGui::TextColored(ImVec4(0.5f, 0.9f, 0.5f, 1), "Checkpoint: room $%02X, X $%02X, Y $%02X, Z $%02X", c.room, c.x, c.y, c.z);
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Where Shadax restarts after using this credit (bank 0 tbl_9674).\n"
+                ImGui::SetTooltip("Where Shadax restarts after using this credit (bank 0 tbl_9674_credit_checkpoints).\n"
                                   "Kept in step with the credit's position automatically.");
         } else if (info.move == ObjMove::Climber) {
             drawRoutePanel(s, idx);

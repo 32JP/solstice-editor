@@ -40,8 +40,8 @@ bool revertPatch(Rom& rom, const CodePatch& patch) {
 
 namespace {
 // Bank 0 $8931-$8969 in the original game (after INC ram_07B7 at $892E), three pieces:
-//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482 / CLC / LDA ram_0799_flag / BEQ +3 /
-//           JSR sub_9694 / BCC +3 / JMP loc_87F4                                            (23 bytes)
+//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_flag / BEQ +3 /
+//           JSR sub_9694_check_death_or_teleport / BCC +3 / JMP loc_87F4_reload_room                                            (23 bytes)
 //   bonus   LDA ram_079C / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch
 //           .byte con_bsw_set_bonus_picked_flag / LDA #$00 / STA ram_079C                    (17 bytes)
 //   on      LDA #$23 / STA $2006 / LDA #$40 / STA $2006 / LDA ram_for_2001 / AND #$EF / STA $2001 (17)
@@ -64,7 +64,7 @@ const CodePatch& specialTimingPatch() {
     // $2006/$2007 (bank 2 $8065), so it must stay before rendering is turned back on (a real PPU
     // breaks $2007 accesses while rendering). Its BEQ +12 still skips to the next piece (now "on");
     // check's BEQ / BCC are inside it, and its BCC +3 now lands on $896A (the wait for the NMI) instead
-    // of on "bonus". JMP loc_87F4 (a room reload) starts by waiting for the NMI, which turns
+    // of on "bonus". JMP loc_87F4_reload_room (a room reload) starts by waiting for the NMI, which turns
     // rendering off.
     static const CodePatch patch = {
         "special-check-timing",
@@ -75,33 +75,33 @@ const CodePatch& specialTimingPatch() {
         {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kBonus, &kScreenOn, &kCheck})}},
         "FIX_SPECIAL_TIMING",
         {{0, 0x8931, 0x896A, R"(; Special block check after the screen is back on -- see _misc/GAME_CODE_CHANGES.md #2
-    LDA ram_079C                ; was at $8948: bonus/detonator flag (uses $2007),
+    LDA {ram_079C@079C}                ; was at $8948: bonus/detonator flag (uses $2007),
     BEQ bra_8942_fix            ;   still with the screen off
     SEC
     SBC #$C0
-    JSR sub_inc_0x007E36_prg_bankswitch
+    JSR {sub_inc_0x007E36_prg_bankswitch@FE26}
     .byte con_bsw_set_bonus_picked_flag
     LDA #$00
-    STA ram_079C
+    STA {ram_079C@079C}
 bra_8942_fix:
     LDA #> $2340                ; was at $8959: rendering back on
     STA $2006
     LDA #< $2340
     STA $2006
-    LDA ram_for_2001
+    LDA {ram_for_2001@00FE}
     AND #$EF
     STA $2001
     LDA #$00                    ; was at $8931: now runs with the screen on
-    STA ram_0046
+    STA {ram_0046@0046}
     LDX #$00
-    JSR sub_9482                ; special block check for Shadax + its effect (no PPU access)
+    JSR {sub_9482_special_block_check@9482}                ; special block check for Shadax + its effect (no PPU access)
     CLC
-    LDA ram_0799_flag
+    LDA {ram_0799_flag@0799}
     BEQ bra_8965_fix
-    JSR sub_9694                ; dying / teleporting (no PPU access)
+    JSR {sub_9694_check_death_or_teleport@9694}                ; dying / teleporting (no PPU access)
 bra_8965_fix:
-    BCC bra_896A_infinite_loop
-    JMP loc_87F4)"}},
+    BCC {bra_896A_infinite_loop@896A}
+    JMP {loc_87F4_reload_room@87F4})"}},
     };
     return patch;
 }
@@ -122,12 +122,12 @@ const CodePatch& specialTimingPatchV1() {
 const CodePatch& keyExitTilePatch() {
     // New code lives in bank 0's unused $FCB9-$FCFF (filled with $FF in the original).
     //
-    // $FCB9 check_SE:  JSR sub_9CE4 / BNE done / LDA #$FE / STA ram_0774 / LDA #$00 / done: RTS
+    // $FCB9 check_SE:  JSR sub_9CE4_check_hidden_exit / BNE done / LDA #$FE / STA ram_0774 / LDA #$00 / done: RTS
     // $FCC6 check_SW:  same with ram_0772
     // $FCD3 exit_SW:   LDA ram_0772 / CMP #$FE / BNE done / LDA $00 / CLC / ADC #$04 / STA $00
     //                  done: LDA ram_0772 / RTS          ($00 = ram_0000_t04, the tile counter)
     // $FCE5 exit_SE:   same with ram_0774
-    // Call sites: $AD0C (SE check) and $AD84 (SW check) JSR sub_9CE4 -> check_SE / check_SW;
+    // Call sites: $AD0C (SE check) and $AD84 (SW check) JSR sub_9CE4_check_hidden_exit -> check_SE / check_SW;
     //             $AA64 / $AA92 LDA ram_0772 / LDA ram_0774 -> JSR exit_SW / exit_SE
     //             (flags and A are the same as after the original LDA, so the BMI that follows works).
     auto check = [](u8 ramLo) {
@@ -155,51 +155,51 @@ const CodePatch& keyExitTilePatch() {
         "FIX_KEY_EXIT_TILES",
         {
             {0, 0xFCB9, 0xFCF7, R"(; Stable tiles for key-locked exits -- see _misc/GAME_CODE_CHANGES.md #1
-sub_FCB9_check_SE_exit:         ; replaces JSR sub_9CE4 at $AD0C
-    JSR sub_9CE4                ; Z = 1 if the exit is hidden
+sub_FCB9_check_SE_exit:         ; replaces JSR {sub_9CE4_check_hidden_exit@9CE4} at $AD0C
+    JSR {sub_9CE4_check_hidden_exit@9CE4}                ; Z = 1 if the exit is hidden
     BNE @done
-    LDA #$FE                    ; hidden: remember it for sub_AA64
-    STA ram_0774
+    LDA #$FE                    ; hidden: remember it for {sub_AA64_SW_SE_exit_tiles@AA64}
+    STA {ram_0774@0774}
     LDA #$00                    ; Z = 1 again for the caller's BEQ
 @done:
     RTS
 
-sub_FCC6_check_SW_exit:         ; replaces JSR sub_9CE4 at $AD84
-    JSR sub_9CE4
+sub_FCC6_check_SW_exit:         ; replaces JSR {sub_9CE4_check_hidden_exit@9CE4} at $AD84
+    JSR {sub_9CE4_check_hidden_exit@9CE4}
     BNE @done
     LDA #$FE
-    STA ram_0772
+    STA {ram_0772@0772}
     LDA #$00
 @done:
     RTS
 
-sub_FCD3_SW_exit_tiles:         ; replaces LDA ram_0772 at $AA64
-    LDA ram_0772
+sub_FCD3_SW_exit_tiles:         ; replaces LDA {ram_0772@0772} at $AA64
+    LDA {ram_0772@0772}
     CMP #$FE
     BNE @done
-    LDA ram_0000_t04            ; hidden exit: skip the 4 tiles it would have used
+    LDA {ram_0000_t04@0000}            ; hidden exit: skip the 4 tiles it would have used
     CLC
     ADC #$04
-    STA ram_0000_t04
+    STA {ram_0000_t04@0000}
 @done:
-    LDA ram_0772                ; same A and flags as the original LDA (for the BMI after it)
+    LDA {ram_0772@0772}                ; same A and flags as the original LDA (for the BMI after it)
     RTS
 
-sub_FCE5_SE_exit_tiles:         ; replaces LDA ram_0774 at $AA92
-    LDA ram_0774
+sub_FCE5_SE_exit_tiles:         ; replaces LDA {ram_0774@0774} at $AA92
+    LDA {ram_0774@0774}
     CMP #$FE
     BNE @done
-    LDA ram_0000_t04
+    LDA {ram_0000_t04@0000}
     CLC
     ADC #$04
-    STA ram_0000_t04
+    STA {ram_0000_t04@0000}
 @done:
-    LDA ram_0774
+    LDA {ram_0774@0774}
     RTS)"},
-            {0, 0xAD0C, 0xAD0F, "    JSR sub_FCB9_check_SE_exit  ; was JSR sub_9CE4 (GAME_CODE_CHANGES.md #1)"},
-            {0, 0xAD84, 0xAD87, "    JSR sub_FCC6_check_SW_exit  ; was JSR sub_9CE4 (GAME_CODE_CHANGES.md #1)"},
-            {0, 0xAA64, 0xAA67, "    JSR sub_FCD3_SW_exit_tiles  ; was LDA ram_0772 (GAME_CODE_CHANGES.md #1)"},
-            {0, 0xAA92, 0xAA95, "    JSR sub_FCE5_SE_exit_tiles  ; was LDA ram_0774 (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAD0C, 0xAD0F, "    JSR sub_FCB9_check_SE_exit  ; was JSR {sub_9CE4_check_hidden_exit@9CE4} (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAD84, 0xAD87, "    JSR sub_FCC6_check_SW_exit  ; was JSR {sub_9CE4_check_hidden_exit@9CE4} (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA64, 0xAA67, "    JSR sub_FCD3_SW_exit_tiles  ; was LDA {ram_0772@0772} (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA92, 0xAA95, "    JSR sub_FCE5_SE_exit_tiles  ; was LDA {ram_0774@0774} (GAME_CODE_CHANGES.md #1)"},
         },
     };
     return patch;
