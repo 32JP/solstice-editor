@@ -84,7 +84,7 @@ struct SpecialBlock {
     u8 type = 0;          // low 3 bits = behaviour; bit 6 = object priority (kSpecialObjectPriority)
     BlockTiles tiles{};   // for disappearing blocks: tiles AFTER touching
     // Disappearing only: object depth of each AFTER tile, stored into the depth map at $05D4 when
-    // the block disappears (bank 3 sub_8304). An object is drawn over a tile when its depth is at
+    // the block disappears (bank 3 sub_8304_write_block_depths). An object is drawn over a tile when its depth is at
     // least the tile's: $00 = objects always over it, $FF = always behind. The game's design helper
     // fills in the depth of what is behind the block (bank 0 $A87C-$A882), as the originals have.
     BlockTiles priority{};
