@@ -154,7 +154,7 @@ bool isOriginalE5Floor(const Room& r);
 
 // --- Special block limits -----------------------------------------------------------------
 // Every frame the game looks for the special block under Shadax and each object (bank 3
-// con_bsw_15, $81FA). See _misc/documentation/special block limits.txt.
+// con_bsw_find_special_block, $81FA). See _misc/documentation/special block limits.txt.
 //  - Disappearing ($04) and appearing ($05) blocks each get one bit of a byte ($079B / $0780),
 //    handed out from bit 7 down; the touch code stores the bit shifted, so the 8th gets none:
 //    an 8th disappearing block never goes away (stays solid), an 8th appearing block appears
