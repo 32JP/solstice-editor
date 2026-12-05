@@ -43,7 +43,7 @@ struct Demos {
 //     tick) and left ($02), X for down ($04, X+2) and up ($08). The check comes before he moves;
 //   - $FF ends the demo. Every room entry (also a restart after death, or the end of an item's
 //     message) reads one more command whose buttons are not used (loc_880A_start_room), and starting the demo
-//     reads one (sub_BA8F).
+//     reads one (sub_BA8F_start_demo).
 // Value $00 with a coordinate acts as a direction that gives no buttons.
 struct DemoEvent {
     enum Kind : u8 { Tick, PauseTick, RoomEntry };  // PauseTick: an item's message waits for A ($8AF4)

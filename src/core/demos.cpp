@@ -6,7 +6,7 @@
 namespace sol {
 
 namespace {
-// sub_BA8F must read the tables from where they are expected, or they have been moved.
+// sub_BA8F_start_demo must read the tables from where they are expected, or they have been moved.
 bool codeLooksOriginal(const Rom& rom) {
     auto loads = [&](u16 originalPc, u16 table) {  // LDA table-1,X
         const u16 pc = addrOfVerified(0, originalPc);
@@ -152,7 +152,7 @@ std::vector<u8> compileDemo(const std::vector<DemoEvent>& events, int ticks) {
     }
     items.push_back({Item::End, 0, ticks, ticks});
 
-    std::vector<u8> out = {kWait, 0x01};  // read when the demo starts (sub_BA8F)
+    std::vector<u8> out = {kWait, 0x01};  // read when the demo starts (sub_BA8F_start_demo)
     auto emit = [&](u8 a, u8 b) {
         out.push_back(a);
         out.push_back(b);
