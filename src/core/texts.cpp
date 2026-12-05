@@ -68,7 +68,7 @@ u16 pointer(const Rom& rom, int bank, u16 lo, u16 hi, int i) {
 }
 
 // How the routine reads an attribute table after $FD.
-enum class Attr { Cutscene, Bytes64 };  // sub_870F: 32 bytes, then $FF or 32 more; sub_A5E4: 64 bytes
+enum class Attr { Cutscene, Bytes64 };  // sub_870F_draw_text_lines: 32 bytes, then $FF or 32 more; sub_A5E4: 64 bytes
 
 // One stream from `a`, read no further than `limit`.
 bool parseStream(const Rom& rom, int bank, u16 a, u16 limit, Attr mode, TextBlock& out) {
@@ -203,7 +203,7 @@ bool TextBlock::attributes(std::array<u8, 64>& out) const {
     if (at < 0 || at >= 64) return false;
     out.fill(0);
     std::vector<u8> v(tail.begin() + 4, tail.end());
-    if (v.size() == 33 && v.back() == 0xFF) {  // sub_870F: $FF = the other 32 bytes are $55
+    if (v.size() == 33 && v.back() == 0xFF) {  // sub_870F_draw_text_lines: $FF = the other 32 bytes are $55
         v.pop_back();
         v.insert(v.end(), 32, 0x55);
     }

@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
     CHECK(rules && rules->value == 0x9D42);
     const AsmLabel* cut = find(b.labels, 1, "tbl_87BC_cutscene_text_hi");
     CHECK(cut && cut->value == 0x87BC);
-    CHECK(find(b.labels, 0, "tbl_87BC") && !find(b.labels, 1, "tbl_87BC"));
+    CHECK(find(b.labels, 0, "tbl_87BC_screen_time") && !find(b.labels, 1, "tbl_87BC_screen_time"));
     const AsmLabel* route = find(b.labels, 3, "tbl_E648_climber_route_lo");
     CHECK(route && route->value == 0xE648);
 

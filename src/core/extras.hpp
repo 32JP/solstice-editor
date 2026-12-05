@@ -40,7 +40,7 @@ struct GameExtras {
     bool presentsOk = false;
     PresentsMap logo, presents;
     std::array<u8, 32> presentsPal{}, presentsPalAfter{};  // tbl_BC30_presents_palette_before (also game over & continue), tbl_BC50_presents_palette_after
-    // The sprite the game puts over the tilemap (operands in con_bsw_1B, bank 2 $B025-$B036): OAM Y
+    // The sprite the game puts over the tilemap (operands in con_bsw_load_presents_tiles, bank 2 $B025-$B036): OAM Y
     // (drawn one line lower; $EF and up hide it), X and tile (sprite palette 0).
     u8 spriteX = 0x8A, spriteY = 0x64, spriteTile = 0x28;
 
