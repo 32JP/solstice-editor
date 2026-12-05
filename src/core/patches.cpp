@@ -66,7 +66,7 @@ bool revertPatch(Rom& rom, const CodePatch& patch) {
 }
 
 namespace {
-// Bank 0 $8931-$8969 in the original game (after INC ram_07B7 at $892E), three pieces:
+// Bank 0 $8931-$8969 in the original game (after INC ram_07B7_sprite_chr_ready at $892E), three pieces:
 //   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_death_or_teleport / BEQ +3 /
 //           JSR sub_9694_check_death_or_teleport / BCC +3 / JMP loc_87F4_reload_room                                            (23 bytes)
 //   bonus   LDA ram_079C_picked_bonus / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch

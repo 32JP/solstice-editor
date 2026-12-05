@@ -55,7 +55,7 @@ struct RoomRender {
 // While building a room the game composites each special-block tile, reuses an identical
 // existing CHR tile or allocates a new one, and passes the resulting tile number (also the
 // "after" tiles and sprite priorities of disappearing blocks) to an empty helper routine
-// (sub_inc_0x007F0B at $FEFB) right before it reads the stored number from the room data.
+// (sub_inc_0x007F0B_bank_3_no_op at $FEFB) right before it reads the stored number from the room data.
 // With solving enabled the renderer traps that helper and writes the value into the room
 // data, so the stored numbers always match what the game generates.
 struct TileSolve {
@@ -72,7 +72,7 @@ public:
     static constexpr RomAddr kRoomEntryPc{0, 0x8E3A};   // bank 0
     static constexpr RomAddr kLoaderReturnPc{0, 0x8E3F};
     static constexpr std::uint16_t kCurrentRoomAddr = 0x0015;
-    static constexpr std::uint16_t kStoreHelperPc = 0xFEFB;  // sub_inc_0x007F0B
+    static constexpr std::uint16_t kStoreHelperPc = 0xFEFB;  // sub_inc_0x007F0B_bank_3_no_op
     static constexpr RomAddr kBlocksBuiltPc{0, 0xA81B};     // bank 0, after JSR sub_A826_build_special_blocks
     static constexpr RomAddr kSpecialsStartPc{0, 0xA818};   // bank 0, JSR sub_A826_build_special_blocks (special blocks)
     static constexpr RomAddr kAllocTilePc{0, 0xAC01};       // bank 0, sub_AC01_allocate_chr_tile: allocate a CHR tile
