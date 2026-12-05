@@ -62,13 +62,15 @@ bool EditorApp::openRom(const std::string& path) {
     }
     Document doc;
     std::string err;
-    if (!doc.open(path, &err)) {
-        setStatus(err, true);
+    clearLayout();  // a .nes file: the original game's addresses
+    if (!doc.open(path, &err) || !adoptDocument(std::move(doc), path)) {
+        if (!err.empty()) setStatus(err, true);
+        setLayout(projectLabels_);  // still the document that was open
         return false;
     }
-    if (!adoptDocument(std::move(doc), path)) return false;
     projectDir_.clear();
     projectMoved_.clear();
+    projectLabels_.clear();
     return true;
 }
 

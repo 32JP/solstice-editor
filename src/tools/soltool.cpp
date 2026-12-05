@@ -13,6 +13,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <cstring>
+
+#include "core/layout.hpp"
 #include <fstream>
 #include <map>
 #include <string>
@@ -170,7 +172,7 @@ int cmdStats(const char* path) {
     // Compare our size table with tbl_C12C in bank 0 (4 bytes per entry: PPU address, X, Y).
     int mismatches = 0;
     for (int s = 0; s < kRoomSizeCount; ++s) {
-        const u16 a = static_cast<u16>(0xC12C + s * 4);
+        const u16 a = static_cast<u16>(addrOf(0, 0xC12C) + s * 4);
         const int tx = rom.read(0, static_cast<u16>(a + 2)), ty = rom.read(0, static_cast<u16>(a + 3));
         const RoomDims d = roomDims(static_cast<u8>(s));
         if (d.x != tx || d.y != ty) {

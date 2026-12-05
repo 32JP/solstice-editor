@@ -8,8 +8,9 @@ namespace sol {
 namespace {
 // sub_BA8F must read the tables from where they are expected, or they have been moved.
 bool codeLooksOriginal(const Rom& rom) {
-    auto loads = [&](u16 pc, u16 table) {  // LDA table-1,X
-        return rom.read(0, pc) == 0xBD && rom.read16(0, static_cast<u16>(pc + 1)) == table - 1;
+    auto loads = [&](u16 originalPc, u16 table) {  // LDA table-1,X
+        const u16 pc = addrOfVerified(0, originalPc);
+        return rom.read(0, pc) == 0xBD && rom.read16(0, static_cast<u16>(pc + 1)) == static_cast<u16>(table - 1);
     };
     return loads(0xBA92, kDemoRooms) && loads(0xBA97, kDemoExits) && loads(0xBAA0, kDemoPtrLo) && loads(0xBAA5, kDemoPtrHi);
 }
@@ -56,10 +57,10 @@ Demos readDemos(const Rom& rom) {
 
 bool writeDemos(Rom& rom, const Demos& d, std::string* error) {
     if (!d.loaded) return true;
-    if (d.bytesUsed() > kDemoPoolSize) {
+    if (d.bytesUsed() > demoPoolSize()) {
         if (error)
             *error = "gameplay demos need " + std::to_string(d.bytesUsed()) + " bytes but only " +
-                     std::to_string(kDemoPoolSize) + " are available";
+                     std::to_string(demoPoolSize()) + " are available";
         return false;
     }
     std::vector<int> addrOf(d.inputs.size(), -1);  // in order of first use: the original packs back byte for byte

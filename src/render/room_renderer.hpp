@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 #include "emu/nes.hpp"
 
@@ -68,15 +69,15 @@ struct TileSolve {
 
 class RoomRenderer {
 public:
-    static constexpr std::uint16_t kRoomEntryPc = 0x8E3A;   // bank 0
-    static constexpr std::uint16_t kLoaderReturnPc = 0x8E3F;
+    static constexpr RomAddr kRoomEntryPc{0, 0x8E3A};   // bank 0
+    static constexpr RomAddr kLoaderReturnPc{0, 0x8E3F};
     static constexpr std::uint16_t kCurrentRoomAddr = 0x0015;
     static constexpr std::uint16_t kStoreHelperPc = 0xFEFB;  // sub_inc_0x007F0B
-    static constexpr std::uint16_t kBlocksBuiltPc = 0xA81B;     // bank 0, after JSR sub_A826_build_special_blocks
-    static constexpr std::uint16_t kSpecialsStartPc = 0xA818;   // bank 0, JSR sub_A826_build_special_blocks (special blocks)
-    static constexpr std::uint16_t kAllocTilePc = 0xAC01;       // bank 0, sub_AC01_allocate_chr_tile: allocate a CHR tile
-    static constexpr std::uint16_t kManualTilePc = 0xAB4F;      // bank 0, sub_AB4F_build_block_tile: one normal-block tile
-    static constexpr std::uint16_t kManualProbePc = 0xAB5D;     // bank 0, tile built into RAM $BD-$CC
+    static constexpr RomAddr kBlocksBuiltPc{0, 0xA81B};     // bank 0, after JSR sub_A826_build_special_blocks
+    static constexpr RomAddr kSpecialsStartPc{0, 0xA818};   // bank 0, JSR sub_A826_build_special_blocks (special blocks)
+    static constexpr RomAddr kAllocTilePc{0, 0xAC01};       // bank 0, sub_AC01_allocate_chr_tile: allocate a CHR tile
+    static constexpr RomAddr kManualTilePc{0, 0xAB4F};      // bank 0, sub_AB4F_build_block_tile: one normal-block tile
+    static constexpr RomAddr kManualProbePc{0, 0xAB5D};     // bank 0, tile built into RAM $BD-$CC
 
     // ines: full ROM image used to boot. Returns false (with error) if the game never reaches a room.
     bool init(const std::vector<std::uint8_t>& ines, std::string* error = nullptr);
@@ -147,10 +148,10 @@ public:
         std::vector<std::uint32_t> with, without;
     };
     PlayerImages playerImages(int roomId, const std::vector<std::uint8_t>& prg, int x, int y, int z) const;
-    static constexpr std::uint16_t kExitRevealTable = 0x9D42;  // bank 0, 4-byte entries, $FF ends
+    static constexpr RomAddr kExitRevealTable{0, 0x9D42};  // bank 0, 4-byte entries, $FF ends
     // Also render the room with every object shown when the game hides some (see RoomRender).
     void setShowHiddenObjects(bool on) { showHidden_ = on; }
-    static constexpr std::uint16_t kHideObjectsPc = 0x9D6F;    // bank 0, sub_9D6F_hide_objects
+    static constexpr RomAddr kHideObjectsPc{0, 0x9D6F};    // bank 0, sub_9D6F_hide_objects
     // Whether sub_9D6F_hide_objects can hide objects in this room (room $E0 check or a tbl_9DD3_object_rules entry).
     static bool roomMayHideObjects(const std::vector<std::uint8_t>& prg, int roomId);
     // Object slots (bit k = object k) that keys/detonators/staff pieces hide or reveal in a room.
@@ -159,7 +160,7 @@ public:
     // Exits: -1 = the game's own check (default). Otherwise sub_9CE4_check_hidden_exit is replaced (emulator copy only)
     // so that exactly the exits in this mask (1 SW, 2 SE, 4 NE, 8 NW) are hidden; 0 shows them all.
     void setExitMask(int mask) { exitMask_ = mask; }
-    static constexpr std::uint16_t kExitCheckPc = 0x9CE4;  // bank 0, sub_9CE4_check_hidden_exit
+    static constexpr RomAddr kExitCheckPc{0, 0x9CE4};  // bank 0, sub_9CE4_check_hidden_exit
 
 private:
     static void checkManualTile(emu::Nes& nes, RoomRender& out);

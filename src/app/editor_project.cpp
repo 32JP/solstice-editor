@@ -41,27 +41,53 @@ bool EditorApp::openProject(const std::string& dir) {
     }
     Document doc;
     std::string err;
+    setLayout(r.build.labels);  // where its code put the tables (core/layout.hpp)
     if (!doc.open(r.build.rom, dir, &err)) {
+        setLayout(projectLabels_);
         setStatus("The assembled disassembly: " + err, true);
         return false;
     }
-    if (!adoptDocument(std::move(doc), dir)) return false;
+    if (!adoptDocument(std::move(doc), dir)) {
+        setLayout(projectLabels_);
+        return false;
+    }
+    projectLabels_ = std::move(r.build.labels);
     projectDir_ = dir;
     projectPrint_ = r.print;
     projectMoved_ = std::move(r.build.moved);
     projectLoad_ = ProjectLoad::None;
     projectCheckTime_ = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0;
-    setStatus("Opened the disassembly in " + dir + " (assembled). Save (Ctrl+S) writes your edits into its .asm files.");
+    setStatus("Opened the disassembly in " + dir + " (assembled). Save (Ctrl+S) writes your edits into its .asm files." +
+              movedNote());
     savingBlocked();
     return true;
 }
 
+std::string EditorApp::movedNote() const {
+    if (projectMoved_.empty()) return {};
+    std::string example = projectMoved_.front();  // a table if there is one: easier to recognise
+    for (const auto& m : projectMoved_)
+        if (m.find(" tbl_") != std::string::npos) {
+            example = m;
+            break;
+        }
+    return " Code changes moved " + std::to_string(projectMoved_.size()) + " labels (e.g. " + example +
+           "): the editor finds its tables by label.";
+}
+
 bool EditorApp::savingBlocked() {
-    if (projectMoved_.empty()) return false;
-    setStatus("Saving is off: code in the disassembly moved " + std::to_string(projectMoved_.size()) +
-                  " labels away from the address in their name (e.g. " + projectMoved_.front() +
-                  "). The editor reads and writes its tables at fixed addresses, so what it shows may be wrong "
-                  "and saving would write to the wrong place. Undo the move in the .asm files (keep the code size).",
+    const std::vector<std::string> unsure = uncertainAddresses();
+    if (unsure.empty()) return false;
+    std::string list;
+    for (std::size_t i = 0; i < unsure.size() && i < 3; ++i) list += (i ? ", " : "") + unsure[i];
+    if (unsure.size() > 3) list += " and " + std::to_string(unsure.size() - 3) + " more";
+    const bool one = unsure.size() == 1;
+    setStatus("Saving is off: code changed size around " + list + ", which " +
+                  (one ? "has no label of its own" : "have no labels of their own") +
+                  ", so the editor cannot tell where " + (one ? "it" : "they") +
+                  " moved to (what it shows may be wrong too). Give " + (one ? "it a label" : "them labels") +
+                  " named after the original address (like loc_" + unsure.front().substr(unsure.front().size() - 4) +
+                  "_...), or undo the size change there.",
               true);
     return true;
 }
@@ -83,6 +109,7 @@ void EditorApp::applyProjectBuild(const std::string& dir, ProjectBuildResult&& r
     }
     std::string err;
     Document doc;
+    setLayout(r.build.labels);
     if (kind == ProjectLoad::ReloadDiscard) {
         if (!doc.open(r.build.rom, dir, &err)) doc = Document{};
     } else {
@@ -90,16 +117,22 @@ void EditorApp::applyProjectBuild(const std::string& dir, ProjectBuildResult&& r
         if (!doc.rebase(r.build.rom, &err)) doc = Document{};
     }
     if (!doc.isOpen()) {
+        setLayout(projectLabels_);
         setStatus("The assembled disassembly: " + err, true);
         return;
     }
     // The same steps as opening it, then back to the room that was shown.
     const int room = current_ < 0 ? 0 : current_;
-    if (!adoptDocument(std::move(doc), dir)) return;
+    if (!adoptDocument(std::move(doc), dir)) {
+        setLayout(projectLabels_);
+        return;
+    }
+    projectLabels_ = std::move(r.build.labels);
     selectRoom(room, false);
     projectMoved_ = std::move(r.build.moved);
     const bool kept = kind == ProjectLoad::Reload && doc_.dirty();
-    setStatus("Assembled the disassembly again" + std::string(kept ? "; your unsaved edits are kept on top of it." : "."));
+    setStatus("Assembled the disassembly again" + std::string(kept ? "; your unsaved edits are kept on top of it." : ".") +
+              movedNote());
     savingBlocked();
 }
 

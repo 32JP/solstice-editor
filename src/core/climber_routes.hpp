@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 
 namespace sol {
@@ -22,11 +23,11 @@ namespace sol {
 struct Room;
 
 constexpr int kRouteCount = 18;
-constexpr u16 kRoutePtrLo = 0xE648;
-constexpr u16 kRoutePtrHi = 0xE65A;
-constexpr u16 kRoutePoolStart = 0xE66C;
-constexpr u16 kRoutePoolEnd = 0xE6E4;  // exclusive; CHR data follows
-constexpr int kRoutePoolSize = kRoutePoolEnd - kRoutePoolStart;  // 120 bytes
+constexpr RomAddr kRoutePtrLo{3, 0xE648};
+constexpr RomAddr kRoutePtrHi{3, 0xE65A};
+constexpr RomAddr kRoutePoolStart{3, 0xE66C};
+constexpr RomEnd kRoutePoolEnd{3, 0xE6E4};  // exclusive; CHR data follows
+inline int routePoolSize() { return kRoutePoolEnd - kRoutePoolStart; }  // 120 bytes
 constexpr int kRouteMaxCoordinate = 0x1F * 4;                     // 124
 
 struct RouteEntry {

@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 
 namespace sol {
@@ -20,7 +21,7 @@ struct CreditCheckpoint {
 };
 
 constexpr int kCreditCount = 8;
-constexpr u16 kCreditTableAddr = 0x9674;  // bank 0
+constexpr RomAddr kCreditTableAddr{0, 0x9674};
 constexpr u8 kFirstCreditId = 0xEB;
 using CreditTable = std::array<CreditCheckpoint, kCreditCount>;
 

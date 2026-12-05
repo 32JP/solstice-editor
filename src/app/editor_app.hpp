@@ -136,7 +136,8 @@ private:
     enum class ProjectLoad { None, Reload, ReloadDiscard };
     std::string projectDir_;                 // non-empty: Save writes to this disassembly
     AsmFingerprint projectPrint_;            // its files as last assembled, saved or ignored
-    std::vector<std::string> projectMoved_;  // labels not at the address in their name: saving is off
+    std::vector<std::string> projectMoved_;  // labels not at the address in their name (followed: core/layout.hpp)
+    std::vector<AsmLabel> projectLabels_;    // the labels the layout is set from (empty: a plain ROM)
     std::vector<std::string> projectChanged_;
     double projectCheckTime_ = 0;
     ProjectLoad projectLoad_ = ProjectLoad::None;
@@ -147,7 +148,8 @@ private:
     void pollProject();         // each frame: a finished build, or files changed on disk
     void startProjectReload(ProjectLoad kind);
     bool saveProject();         // Ctrl+S with a project: export into it
-    bool savingBlocked();       // labels moved: the editor's fixed addresses are wrong (sets the status)
+    bool savingBlocked();          // an uncertain table address (core/layout.hpp): sets the status
+    std::string movedNote() const;  // " Code changes moved N labels ..." or ""
     void drawProjectPopup();
     bool optimizeTiles();                     // current room ran out of CHR tiles: try shared tiles
     bool checkKeyExitTiles(int id, std::vector<LintIssue>* issues);  // applies the key-exit fix if needed

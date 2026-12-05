@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
     {
         Document c2;
         CHECK(c2.open(romPath, &err));
-        CHECK(c2.bank().demos.loaded && c2.bank().demos.bytesUsed() == kDemoPoolSize);  // original fills its space
+        CHECK(c2.bank().demos.loaded && c2.bank().demos.bytesUsed() == demoPoolSize());  // original fills its space
         const Rom before = c2.baseRom();
         c2.beginChange();
         c2.bank().room(1).size = 3;

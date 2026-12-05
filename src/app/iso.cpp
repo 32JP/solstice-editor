@@ -1,12 +1,14 @@
 #include "app/iso.hpp"
 
+#include "core/layout.hpp"
+
 namespace sol {
 
 void IsoProjection::load(const Rom& rom) {
     for (int s = 0; s < kRoomSizeCount; ++s) {
-        colBase_[static_cast<std::size_t>(s)] = rom.read(0, static_cast<u16>(0xC0FA + s));
-        rowBase_[static_cast<std::size_t>(s)] = rom.read(0, static_cast<u16>(0xC113 + s));
-        const u16 e = static_cast<u16>(0xC12C + s * 4);
+        colBase_[static_cast<std::size_t>(s)] = rom.read(0, static_cast<u16>(addrOf(0, 0xC0FA) + s));
+        rowBase_[static_cast<std::size_t>(s)] = rom.read(0, static_cast<u16>(addrOf(0, 0xC113) + s));
+        const u16 e = static_cast<u16>(addrOf(0, 0xC12C) + s * 4);
         dims_[static_cast<std::size_t>(s)] = {rom.read(0, static_cast<u16>(e + 2)), rom.read(0, static_cast<u16>(e + 3))};
     }
 }

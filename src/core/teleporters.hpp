@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 #include "core/room.hpp"
 
@@ -23,9 +24,9 @@ struct TeleportTarget {
     u8 x = 0, y = 0, z = 0;  // arrival position in `room` (game coordinates)
 };
 
-constexpr u16 kTeleporterTable = 0x9564;  // bank 0
+constexpr RomAddr kTeleporterTable{0, 0x9564};
 
-constexpr u16 kTeleporterTableEnd = 0x957D;  // exclusive; code follows (3 pairs and the final $FF)
+constexpr RomEnd kTeleporterTableEnd{0, 0x957D};  // exclusive; code follows (3 pairs and the final $FF)
 constexpr std::size_t kMaxTeleporterEntries = 6;
 
 struct TeleporterEntry {

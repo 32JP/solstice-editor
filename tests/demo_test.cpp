@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
         cd.room[5] = static_cast<u8>(room);
         cd.exit[5] = static_cast<u8>(exit);
         std::string notice;
-        CHECK(cd.bytesUsed() <= kDemoPoolSize && copy.rebuild(&err, &notice));
+        CHECK(cd.bytesUsed() <= demoPoolSize() && copy.rebuild(&err, &notice));
         const std::string saved = std::string(argv[i]) + ".test.nes";
         CHECK(copy.saveRom(saved, &err));
         Document again;

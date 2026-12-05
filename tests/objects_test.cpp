@@ -193,7 +193,7 @@ int main(int argc, char** argv) {
     // --- climber routes (bank 3 $E648/$E65A, pool $E66C-$E6E3) ---------------------------------
     {
         const ClimberRoutes routes = readClimberRoutes(rom);
-        CHECK(routes.loaded && routes.bytesUsed() == kRoutePoolSize);  // the original pool is full
+        CHECK(routes.loaded && routes.bytesUsed() == routePoolSize());  // the original pool is full
         CHECK(routes.sharedWith(0x05).size() == 2 && routes.sharedWith(0x0E).size() == 2);
         CHECK(routes.route(0x01).size() == 8 && routes.route(0x01)[0] == (RouteEntry{1, 0x33 * 4 % 128}));
         // Writing packs back byte for byte.
@@ -206,7 +206,7 @@ int main(int argc, char** argv) {
         edited.route(0x05)[0].value = 0x20;
         CHECK(edited.route(0x07)[0].value == 0x20);
         edited.route(0x00).resize(4);
-        CHECK(edited.bytesUsed() == kRoutePoolSize - 14);
+        CHECK(edited.bytesUsed() == routePoolSize() - 14);
         CHECK(writeClimberRoutes(w, edited, &e2) && readClimberRoutes(w) == edited);
         ClimberRoutes tooBig = routes;
         tooBig.route(0x00).push_back({0, 8});

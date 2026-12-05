@@ -15,19 +15,20 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 #include "core/room.hpp"
 
 namespace sol {
 
 
-constexpr u16 kExitTriggerTable = 0x9D42;
-constexpr u16 kObjectTriggerTable = 0x9DD3;
+constexpr RomAddr kExitTriggerTable{0, 0x9D42};
+constexpr RomAddr kObjectTriggerTable{0, 0x9DD3};
 constexpr int kExitTriggerCapacity = 11;
 constexpr int kObjectTriggerCapacity = 9;
-constexpr u16 kStaff5RoomOperand = 0x9D81;
-constexpr u16 kStaff6RoomOperand = 0x9CEA;
-constexpr u16 kStaff6ExitOperand = 0x9CEF;
+constexpr RomAddr kStaff5RoomOperand{0, 0x9D81};
+constexpr RomAddr kStaff6RoomOperand{0, 0x9CEA};
+constexpr RomAddr kStaff6ExitOperand{0, 0x9CEF};
 constexpr u8 kNoRoom = 0xFF;  // never the current room: the check is off
 
 // Exit bits as the game passes them to sub_9CE4_check_hidden_exit.

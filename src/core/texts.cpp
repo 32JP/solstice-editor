@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <map>
 
+#include "core/layout.hpp"
+
 namespace sol {
 
 namespace {
@@ -12,43 +14,53 @@ namespace {
 
 constexpr int kBank0 = 0, kBank1 = 1, kBank2 = 2;
 
+// Addresses in the original game; RomAddr/RomEnd give where they are now (core/layout.hpp).
 // bank 1: cut-scenes
-constexpr u16 kCutTextLo = 0x87B2, kCutTextHi = 0x87BC, kCutPalLo = 0x879E, kCutPalHi = 0x87A8;
-constexpr u16 kCutPool = 0x87C6, kCutPoolEnd = 0x8A92;  // $8A92: entry 0, the title screen's attributes (left alone)
-constexpr u16 kEndScreen = 0xBDBF, kEndScreenEnd = 0xBE16;
-constexpr u16 kCredits = 0xBE76, kCreditsEnd = 0xC040;
+constexpr RomAddr kCutTextLo{1, 0x87B2}, kCutTextHi{1, 0x87BC}, kCutPalLo{1, 0x879E}, kCutPalHi{1, 0x87A8};
+constexpr RomAddr kCutPool{1, 0x87C6};
+constexpr RomEnd kCutPoolEnd{1, 0x8A92};  // $8A92: entry 0, the title screen's attributes (left alone)
+constexpr RomAddr kEndScreen{1, 0xBDBF};
+constexpr RomEnd kEndScreenEnd{1, 0xBE16};
+constexpr RomAddr kCredits{1, 0xBE76};
+constexpr RomEnd kCreditsEnd{1, 0xC040};
 // bank 0: palettes
-constexpr u16 kEndPal = 0xBC70, kTitlePal = 0xBC90;
+constexpr RomAddr kEndPal{0, 0xBC70}, kTitlePal{0, 0xBC90};
 // bank 2
-constexpr u16 kHidden = 0x8000;
-constexpr u16 kStaff = 0x8786, kStaffEnd = 0x87DA;
-constexpr u16 kTitleLo = 0xA635, kTitleHi = 0xA639, kTitlePool = 0xA63D, kTitlePoolEnd = 0xA786;  // $A786: code
-constexpr u16 kGameOver = 0xA7D5, kGameOverEnd = 0xA81E;
-constexpr u16 kContinue = 0xA85E, kContinueEnd = 0xA896;
-constexpr u16 kBigPalLo = 0xA8DC, kBigPalHi = 0xA90F;
-constexpr u16 kBigTextLo = 0xAA8A, kBigTextHi = 0xAABD, kBigPool = 0xAAF0, kBigPoolEnd = 0xAB88;
-constexpr u16 kFont = 0x9A0C, kFontEnd = 0x9E7C;  // bank 2
-constexpr u16 kEndFont = 0xBB54;                   // bank 1, $170 bytes: values $48-$5E on the ending screen
+constexpr RomAddr kHidden{2, 0x8000};
+constexpr RomAddr kStaff{2, 0x8786};
+constexpr RomEnd kStaffEnd{2, 0x87DA};
+constexpr RomAddr kTitleLo{2, 0xA635}, kTitleHi{2, 0xA639}, kTitlePool{2, 0xA63D};
+constexpr RomEnd kTitlePoolEnd{2, 0xA786};  // $A786: code
+constexpr RomAddr kGameOver{2, 0xA7D5};
+constexpr RomEnd kGameOverEnd{2, 0xA81E};
+constexpr RomAddr kContinue{2, 0xA85E};
+constexpr RomEnd kContinueEnd{2, 0xA896};
+constexpr RomAddr kBigPalLo{2, 0xA8DC}, kBigPalHi{2, 0xA90F};
+constexpr RomAddr kBigTextLo{2, 0xAA8A}, kBigTextHi{2, 0xAABD}, kBigPool{2, 0xAAF0};
+constexpr RomEnd kBigPoolEnd{2, 0xAB88};
+constexpr RomAddr kFont{2, 0x9A0C};
+constexpr RomEnd kFontEnd{2, 0x9E7C};
+constexpr RomAddr kEndFont{1, 0xBB54};  // $170 bytes: values $48-$5E on the ending screen
 
-// The code still reads the tables from where they were.
+// The code still reads the tables from where they are.
 bool codeLooksOriginal(const Rom& rom) {
-    auto is = [&](int bank, u16 pc, std::initializer_list<u8> bytes) {
-        u16 a = pc;
+    auto is = [&](int bank, u16 originalPc, std::initializer_list<u8> bytes) {
+        u16 a = addrOfVerified(bank, originalPc);
         for (u8 b : bytes)
             if (rom.read(bank, a++) != b) return false;
         return true;
     };
-    return is(kBank1, 0x8563, {0xBD, 0xB2, 0x87}) && is(kBank1, 0x8568, {0xBD, 0xBC, 0x87}) &&
-           is(kBank1, 0x8572, {0xBD, 0x9E, 0x87}) && is(kBank1, 0x8577, {0xBD, 0xA8, 0x87}) &&
-           is(kBank1, 0xBCE6, {0xA9, 0xBF}) && is(kBank1, 0xBCEA, {0xA9, 0xBD}) &&
-           is(kBank0, 0x8364, {0xA9, 0x76}) && is(kBank0, 0x8368, {0xA9, 0xBE}) &&
-           is(kBank0, 0x8376, {0xA2, 0x70, 0xA0, 0xBC}) && is(kBank0, 0xBD41, {0xB9, 0x90, 0xBC}) &&
-           is(kBank2, 0x8779, {0xA9, 0x86}) && is(kBank2, 0x877D, {0xA9, 0x87}) &&
-           is(kBank2, 0xA625, {0xBD, 0x39, 0xA6}) && is(kBank2, 0xA62A, {0xBD, 0x35, 0xA6}) &&
-           is(kBank2, 0xA786, {0xA9, 0xD5}) && is(kBank2, 0xA78A, {0xA9, 0xA7}) &&
-           is(kBank2, 0xA81E, {0xA9, 0x5E}) && is(kBank2, 0xA822, {0xA9, 0xA8}) &&
-           is(kBank2, 0xA896, {0xBD, 0xDC, 0xA8}) && is(kBank2, 0xA89B, {0xBD, 0x0F, 0xA9}) &&
-           is(kBank2, 0xA5D8, {0xBD, 0x8A, 0xAA}) && is(kBank2, 0xA5DD, {0xBD, 0xBD, 0xAA});
+    return is(kBank1, 0x8563, {0xBD, lo(kCutTextLo), hi(kCutTextLo)}) && is(kBank1, 0x8568, {0xBD, lo(kCutTextHi), hi(kCutTextHi)}) &&
+           is(kBank1, 0x8572, {0xBD, lo(kCutPalLo), hi(kCutPalLo)}) && is(kBank1, 0x8577, {0xBD, lo(kCutPalHi), hi(kCutPalHi)}) &&
+           is(kBank1, 0xBCE6, {0xA9, lo(kEndScreen)}) && is(kBank1, 0xBCEA, {0xA9, hi(kEndScreen)}) &&
+           is(kBank0, 0x8364, {0xA9, lo(kCredits)}) && is(kBank0, 0x8368, {0xA9, hi(kCredits)}) &&
+           is(kBank0, 0x8376, {0xA2, lo(kEndPal), 0xA0, hi(kEndPal)}) && is(kBank0, 0xBD41, {0xB9, lo(kTitlePal), hi(kTitlePal)}) &&
+           is(kBank2, 0x8779, {0xA9, lo(kStaff)}) && is(kBank2, 0x877D, {0xA9, hi(kStaff)}) &&
+           is(kBank2, 0xA625, {0xBD, lo(kTitleHi), hi(kTitleHi)}) && is(kBank2, 0xA62A, {0xBD, lo(kTitleLo), hi(kTitleLo)}) &&
+           is(kBank2, 0xA786, {0xA9, lo(kGameOver)}) && is(kBank2, 0xA78A, {0xA9, hi(kGameOver)}) &&
+           is(kBank2, 0xA81E, {0xA9, lo(kContinue)}) && is(kBank2, 0xA822, {0xA9, hi(kContinue)}) &&
+           is(kBank2, 0xA896, {0xBD, lo(kBigPalLo), hi(kBigPalLo)}) && is(kBank2, 0xA89B, {0xBD, lo(kBigPalHi), hi(kBigPalHi)}) &&
+           is(kBank2, 0xA5D8, {0xBD, lo(kBigTextLo), hi(kBigTextLo)}) && is(kBank2, 0xA5DD, {0xBD, lo(kBigTextHi), hi(kBigTextHi)});
 }
 
 u16 pointer(const Rom& rom, int bank, u16 lo, u16 hi, int i) {
@@ -228,11 +240,12 @@ GameTexts readTexts(const Rom& rom) {
     }
     for (int i = 0; i < kCutsceneTexts; ++i) {
         const u16 a = pointer(rom, kBank1, kCutPalLo, kCutPalHi, i + 1);
-        auto it = std::find(t.cutscenePalAddr.begin(), t.cutscenePalAddr.end(), a);
+        const u16 kept = originalOf(kBank1, a);  // kept as the original game's address (layout.hpp)
+        auto it = std::find(t.cutscenePalAddr.begin(), t.cutscenePalAddr.end(), kept);
         if (it == t.cutscenePalAddr.end()) {
             std::array<u8, 32> p{};
             for (int k = 0; k < 32; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank1, static_cast<u16>(a + k));
-            t.cutscenePalAddr.push_back(a);
+            t.cutscenePalAddr.push_back(kept);
             t.cutscenePals.push_back(p);
             it = t.cutscenePalAddr.end() - 1;
         }
@@ -280,11 +293,12 @@ GameTexts readTexts(const Rom& rom) {
     for (int i = 0; i < kBigPictureItems; ++i) {
         const u16 a = pointer(rom, kBank2, kBigPalLo, kBigPalHi, i);
         if (a < 0x8000 || a > 0xFFFF - 41) return {};
-        auto it = std::find(t.bigPalAddr.begin(), t.bigPalAddr.end(), a);
+        const u16 kept = originalOf(kBank2, a);
+        auto it = std::find(t.bigPalAddr.begin(), t.bigPalAddr.end(), kept);
         if (it == t.bigPalAddr.end()) {
             std::array<u8, 41> p{};
             for (int k = 0; k < 41; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank2, static_cast<u16>(a + k));
-            t.bigPalAddr.push_back(a);
+            t.bigPalAddr.push_back(kept);
             t.bigPals.push_back(p);
             it = t.bigPalAddr.end() - 1;
         }
@@ -330,7 +344,7 @@ bool writeTexts(Rom& rom, const GameTexts& t, std::string* error) {
         writePointers(out, kBank1, kCutTextLo, kCutTextHi, 1, ptrs);
     }
     for (std::size_t i = 0; i < t.cutscenePals.size(); ++i)
-        for (int k = 0; k < 32; ++k) out.write(kBank1, static_cast<u16>(t.cutscenePalAddr[i] + k), t.cutscenePals[i][static_cast<std::size_t>(k)]);
+        for (int k = 0; k < 32; ++k) out.write(kBank1, static_cast<u16>(addrOf(kBank1, t.cutscenePalAddr[i]) + k), t.cutscenePals[i][static_cast<std::size_t>(k)]);
     {
         // Page 2 then page 1, at the end of the space: page 2's attribute table runs on into page 1 and
         // page 1's into the code after it, as in the original.
@@ -358,7 +372,7 @@ bool writeTexts(Rom& rom, const GameTexts& t, std::string* error) {
         writePointers(out, kBank2, kBigTextLo, kBigTextHi, 0, ptrs);
     }
     for (std::size_t i = 0; i < t.bigPals.size(); ++i)
-        for (int k = 0; k < 41; ++k) out.write(kBank2, static_cast<u16>(t.bigPalAddr[i] + k), t.bigPals[i][static_cast<std::size_t>(k)]);
+        for (int k = 0; k < 41; ++k) out.write(kBank2, static_cast<u16>(addrOf(kBank2, t.bigPalAddr[i]) + k), t.bigPals[i][static_cast<std::size_t>(k)]);
     for (int i = 0; i < kHiddenMessageSize; ++i) out.write(kBank2, static_cast<u16>(kHidden + i), t.hidden[static_cast<std::size_t>(i)]);
     rom = std::move(out);
     return true;

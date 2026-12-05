@@ -4,6 +4,20 @@
 
 namespace sol {
 
+namespace {
+// The breakpoints the runs stop at (their addresses depend on the opened disassembly, so no case labels).
+enum class Pc { Other, RoomEntry, RoomReset, Jump, Tick, PauseTick, End };
+Pc pcKind(u16 a) {
+    if (a == DemoRunner::kRoomEntryPc) return Pc::RoomEntry;
+    if (a == DemoRunner::kRoomResetPc) return Pc::RoomReset;
+    if (a == DemoRunner::kJumpPc) return Pc::Jump;
+    if (a == DemoRunner::kTickPc) return Pc::Tick;
+    if (a == DemoRunner::kPauseTickPc) return Pc::PauseTick;
+    if (a == DemoRunner::kEndPc) return Pc::End;
+    return Pc::Other;
+}
+}  // namespace
+
 using namespace emu;
 
 namespace {
@@ -63,7 +77,7 @@ std::vector<u8> DemoRunner::patched(const std::vector<u8>& prg, int slot, int ro
     const auto k = static_cast<u16>(slot - 1);
     p[prgIndex(static_cast<u16>(kDemoRooms + k))] = static_cast<u8>(room);
     p[prgIndex(static_cast<u16>(kDemoExits + k))] = static_cast<u8>(exit);
-    if (!input.empty() && input.size() <= static_cast<std::size_t>(kDemoPoolSize)) {
+    if (!input.empty() && input.size() <= static_cast<std::size_t>(demoPoolSize())) {
         for (std::size_t i = 0; i < input.size(); ++i) p[prgIndex(kDemoPoolStart) + i] = input[i];
         p[prgIndex(static_cast<u16>(kDemoPtrLo + k))] = kDemoPoolStart & 0xFF;
         p[prgIndex(static_cast<u16>(kDemoPtrHi + k))] = kDemoPoolStart >> 8;
@@ -116,14 +130,14 @@ DemoRunner::Run DemoRunner::record(const std::vector<u8>& prg, int slot, int roo
                 out.error = "emulator jammed";
                 return out;
             }
-            switch (nes.breakpointAddr()) {
-                case kRoomEntryPc: out.events.push_back(snap(DemoEvent::RoomEntry, ram)); break;
-                case kRoomResetPc: reset = true; break;
-                case kJumpPc:
+            switch (pcKind(nes.breakpointAddr())) {
+                case Pc::RoomEntry: out.events.push_back(snap(DemoEvent::RoomEntry, ram)); break;
+                case Pc::RoomReset: reset = true; break;
+                case Pc::Jump:
                     if (!out.events.empty() && out.events.back().kind == DemoEvent::Tick) out.events.back().jumped = true;
                     break;
-                case kTickPc:
-                case kPauseTickPc:
+                case Pc::Tick:
+                case Pc::PauseTick:
                     tick = snap(nes.breakpointAddr() == kTickPc ? DemoEvent::Tick : DemoEvent::PauseTick, ram);
                     break;
                 default: {  // the game gets the movie's buttons
@@ -161,7 +175,7 @@ DemoRunner::Run DemoRunner::play(const std::vector<u8>& prg, int slot, int room,
     }
     Nes nes = snapshot_;
     std::vector<u8> p = prg;
-    const bool extra = room >= 0 && input.size() > static_cast<std::size_t>(kDemoPoolSize);
+    const bool extra = room >= 0 && input.size() > static_cast<std::size_t>(demoPoolSize());
     if (room >= 0) p = patched(prg, slot, room, exit, extra ? std::vector<u8>{} : input);
     if (p.size() != nes.prg().size()) {
         Run out;
@@ -199,13 +213,13 @@ DemoRunner::Run DemoRunner::playMachine(Nes nes, int maxTicks, const std::vector
                 out.error = "emulator jammed";
                 return out;
             }
-            switch (nes.breakpointAddr()) {
-                case kRoomEntryPc: out.events.push_back(snap(DemoEvent::RoomEntry, ram)); break;
-                case kEndPc:
+            switch (pcKind(nes.breakpointAddr())) {
+                case Pc::RoomEntry: out.events.push_back(snap(DemoEvent::RoomEntry, ram)); break;
+                case Pc::End:
                     out.ended = out.ok = true;
                     return out;
-                case kTickPc:
-                case kPauseTickPc:
+                case Pc::Tick:
+                case Pc::PauseTick:
                     tick = snap(nes.breakpointAddr() == kTickPc ? DemoEvent::Tick : DemoEvent::PauseTick, ram);
                     break;
                 default:

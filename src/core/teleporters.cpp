@@ -25,8 +25,9 @@ std::vector<TeleporterEntry> readTeleporterTable(const Rom& rom) {
 Teleporters readTeleporters(const Rom& rom) {
     Teleporters t;
     t.entries = readTeleporterTable(rom);
-    auto op = [&](u16 pc, u8 code, int offset) {
-        return rom.read(0, pc) == code && rom.read16(0, static_cast<u16>(pc + 1)) == kTeleporterTable + offset;
+    auto op = [&](u16 originalPc, u8 code, int offset) {
+        const u16 pc = addrOfVerified(0, originalPc);
+        return rom.read(0, pc) == code && rom.read16(0, static_cast<u16>(pc + 1)) == static_cast<u16>(kTeleporterTable + offset);
     };
     // The code at $9521 must use the table where it is expected, and it must fit its space.
     t.loaded = op(0x9523, 0xDD, 0) && op(0x9528, 0xDD, 4) && op(0x9532, 0xBD, 0) && op(0x9540, 0xBD, 1) &&
@@ -167,7 +168,7 @@ bool teleporterOneWay(const RoomBank& bank, const Teleporters& t, int id) {
 }
 
 int objectHeight(const Rom& rom, u8 id) {
-    return (id == 0 || id >= 0x80 ? 0x07 : rom.read(0, static_cast<u16>(0x9CA2 + id))) + 1;
+    return (id == 0 || id >= 0x80 ? 0x07 : rom.read(0, static_cast<u16>(addrOf(0, 0x9CA2) + id))) + 1;
 }
 
 int arrivalConflicts(const Rom& rom, const Room& r, const TeleporterEntry& e, std::string* what) {

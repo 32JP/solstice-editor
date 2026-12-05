@@ -11,14 +11,16 @@ namespace {
 constexpr int kBank0 = 0;
 
 u8 rd(const Rom& rom, u16 a) { return rom.read(kBank0, a); }
+// Where an address of the original game is now (see core/layout.hpp).
+u16 at(u16 original) { return addrOfVerified(kBank0, original); }
 
 // The code around the tables must be the original, or the addresses below mean something else.
 bool codeLooksOriginal(const Rom& rom) {
-    return rd(rom, 0x9CE9) == 0xC9 && rd(rom, 0x9CEE) == 0xC9 && rd(rom, 0x9D80) == 0xC9 &&     // CMP #
-           rd(rom, 0x9CFE) == 0xA9 && rd(rom, 0x9CFF) == (kExitTriggerTable & 0xFF) &&          // LDA #<tbl_9D42_exit_rules
-           rd(rom, 0x9D02) == 0xA9 && rd(rom, 0x9D03) == (kExitTriggerTable >> 8) &&            // LDA #>tbl_9D42_exit_rules
-           rd(rom, 0x9D74) == 0xA9 && rd(rom, 0x9D75) == (kObjectTriggerTable & 0xFF) &&        // LDA #<tbl_9DD3_object_rules
-           rd(rom, 0x9D78) == 0xA9 && rd(rom, 0x9D79) == (kObjectTriggerTable >> 8);           // LDA #>tbl_9DD3_object_rules
+    return rd(rom, at(0x9CE9)) == 0xC9 && rd(rom, at(0x9CEE)) == 0xC9 && rd(rom, at(0x9D80)) == 0xC9 &&     // CMP #
+           rd(rom, at(0x9CFE)) == 0xA9 && rd(rom, at(0x9CFF)) == (kExitTriggerTable & 0xFF) &&          // LDA #<tbl_9D42_exit_rules
+           rd(rom, at(0x9D02)) == 0xA9 && rd(rom, at(0x9D03)) == (kExitTriggerTable >> 8) &&            // LDA #>tbl_9D42_exit_rules
+           rd(rom, at(0x9D74)) == 0xA9 && rd(rom, at(0x9D75)) == (kObjectTriggerTable & 0xFF) &&        // LDA #<tbl_9DD3_object_rules
+           rd(rom, at(0x9D78)) == 0xA9 && rd(rom, at(0x9D79)) == (kObjectTriggerTable >> 8);           // LDA #>tbl_9DD3_object_rules
 }
 
 std::vector<TriggerRule> readTable(const Rom& rom, u16 addr, int capacity) {

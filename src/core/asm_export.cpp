@@ -11,6 +11,7 @@
 
 #include "core/asm_build.hpp"
 #include "core/climber_routes.hpp"
+#include "core/layout.hpp"
 #include "core/names.hpp"
 #include "core/objects.hpp"
 #include "core/patches.hpp"
@@ -613,6 +614,10 @@ bool genClimberRoutes(const GenContext& c, const AsmRegionInfo& r, const std::ve
     }
     static const char* const kDir[] = {"SE", "SW", "NW", "NE"};
     static const char* const kAxis[] = {"Y", "X", "Y", "X"};
+    // Labels named after the original addresses of the pool's start and end: the editor finds the pool by
+    // them when code before it moved (core/layout.hpp).
+    out.push_back("");
+    out.push_back("tbl_" + hx4(kRoutePoolStart.original).substr(1) + "_climber_route_data:");
     u16 a = kRoutePoolStart;
     while (a < kRoutePoolEnd) {
         auto it = label.lower_bound(a);
@@ -650,6 +655,7 @@ bool genClimberRoutes(const GenContext& c, const AsmRegionInfo& r, const std::ve
         a = next;
     }
     out.push_back("");
+    out.push_back("tbl_" + hx4(kRoutePoolEnd.original).substr(1) + "_climber_routes_end:");
     return true;
 }
 
@@ -1113,11 +1119,13 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         }
         for (std::size_t k = 0; k < p->asmBlocks.size(); ++k) {
             const PatchAsmBlock& blk = p->asmBlocks[k];
+            // Where the block's code is now (moved code in the disassembly: core/layout.hpp).
+            const u16 blkStart = addrOfVerified(blk.bank, blk.start), blkEnd = static_cast<u16>(addrOfVerified(blk.bank, static_cast<u16>(blk.end - 1)) + 1);
             const std::string name = std::string("fix_") + p->id + "_" + std::to_string(k + 1);
             const std::string fileName = asmBankFiles()[static_cast<std::size_t>(blk.bank)];
             AsmFile& f = files[fileName];
             auto fail = [&](const std::string& w) {
-                if (error) *error = fileName + ", " + name + " (" + hx4(blk.start) + "): " + w;
+                if (error) *error = fileName + ", " + name + " (" + hx4(blkStart) + "): " + w;
                 return false;
             };
             Span span;
@@ -1142,9 +1150,20 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
                     return fail("the begin marker lost its file offsets");
                 from = static_cast<long>(a);
                 to = static_cast<long>(b);
+                // Code before the block may have moved since: the "unchanged" bytes around the fix code
+                // say how far the listing lines reach past [start, end).
+                auto padBytes = [&](std::size_t line) -> long {
+                    if (line <= span.begin || line >= e) return 0;
+                    const std::string& t = f.lines[line];
+                    if (t.find("; unchanged") == std::string::npos || upper(trim(t)).rfind(".BYTE", 0) != 0) return 0;
+                    return static_cast<long>(std::count(t.begin(), t.end(), '$'));
+                };
+                const long s0 = fileOffsetOf(blk.bank, blkStart), e0 = fileOffsetOf(blk.bank, blkEnd);
+                from = s0 - padBytes(span.begin + 1);
+                to = e0 + (e > span.begin + 2 ? padBytes(e - 1) : 0);
             } else {
                 // The listing lines holding [start, end).
-                const long s = fileOffsetOf(blk.bank, blk.start), e = fileOffsetOf(blk.bank, blk.end);
+                const long s = fileOffsetOf(blk.bank, blkStart), e = fileOffsetOf(blk.bank, blkEnd);
                 long first = -1, last = -1;
                 const auto lay = layoutLines(f, blk.bank, base, was);
                 for (std::size_t i = 0; i < f.lines.size(); ++i) {
@@ -1165,7 +1184,7 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
                 span = Span{static_cast<std::size_t>(first), static_cast<std::size_t>(last) + 1, false};
                 original.assign(f.lines.begin() + first, f.lines.begin() + last + 1);
             }
-            const long s = fileOffsetOf(blk.bank, blk.start), e = fileOffsetOf(blk.bank, blk.end);
+            const long s = fileOffsetOf(blk.bank, blkStart), e = fileOffsetOf(blk.bank, blkEnd);
             std::vector<std::string> gen;
             gen.push_back(std::string(".if ") + p->asmSymbol + "  ; game fix \"" + p->title + "\" (1 = on), set in bank_val.inc");
             if (s > from) {

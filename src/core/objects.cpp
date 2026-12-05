@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "core/climber_routes.hpp"
+
 namespace sol {
 
 #include "core/object_names.inc"
@@ -45,7 +47,7 @@ ObjectInfo objectInfo(const Rom& rom, u8 id) {
             o.zTop = r.top;
         }
 
-    if (o.move == ObjMove::Climber) o.route = rom.read(0, static_cast<u16>(0x9C21 - 1 + id));
+    if (o.move == ObjMove::Climber) o.route = rom.read(0, static_cast<u16>(addrOf(0, 0x9C21) - 1 + id));
 
     // Items.
     char buf[32];
@@ -114,8 +116,8 @@ std::vector<RouteStep> climberRoute(const Rom& rom, int route) {
     std::vector<RouteStep> steps;
     if (route < 0 || route >= 0x12) return steps;
     const int b = Rom::kRoomBank;
-    const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(0xE648 + route)) |
-                                      (rom.read(b, static_cast<u16>(0xE65A + route)) << 8));
+    const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(kRoutePtrLo + route)) |
+                                      (rom.read(b, static_cast<u16>(kRoutePtrHi + route)) << 8));
     for (int k = 0; k < 32; ++k) {
         const u8 v = rom.read(b, static_cast<u16>(addr + k));
         if (v == 0xFF) break;

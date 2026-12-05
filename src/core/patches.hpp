@@ -10,12 +10,19 @@
 
 namespace sol {
 
+// Addresses are those of the original game; where the opened disassembly moved code, the edit is
+// made where that code is now (core/layout.hpp), and so are the ROM addresses inside the bytes
+// (the 16-bit operands at the offsets in originalAbs / patchedAbs).
 struct PatchEdit {
     int bank;
     u16 addr;
     std::vector<u8> original;
     std::vector<u8> patched;
+    std::vector<std::size_t> originalAbs = {};
+    std::vector<std::size_t> patchedAbs = {};
 };
+// `e` where the code is now: its address and the addresses in its bytes moved.
+PatchEdit relocatedEdit(const PatchEdit& e);
 
 // The patched code as ca65 source, for the ASM export: each block replaces bank `bank`
 // [start, end) and must assemble to exactly the patched bytes there (the export checks this).
@@ -25,7 +32,7 @@ struct PatchEdit {
 // the fixes.
 struct PatchAsmBlock {
     int bank;
-    u16 start, end;
+    u16 start, end;  // in the original game (see PatchEdit)
     const char* code;  // one line per line of text
 };
 

@@ -77,9 +77,9 @@ void RoomRenderer::checkManualTile(Nes& nes, RoomRender& out) {
 bool RoomRenderer::roomMayHideObjects(const std::vector<std::uint8_t>& prg, int roomId) {
     if (prg.size() < 0x8000) return false;
     auto rd = [&](unsigned a) { return prg[(a - 0x8000u) & 0x7FFFu]; };  // bank 0
-    if (rd(0x9D6F) != 0xAD) return false;                                // routine moved/patched: unknown
-    if (rd(0x9D81) == roomId) return true;                               // CMP #$E0 (staff pieces room)
-    const unsigned table = rd(0x9D75) | (rd(0x9D79) << 8);              // LDA #< / LDA #> tbl_9DD3_object_rules
+    if (rd(addrOfVerified(0, 0x9D6F)) != 0xAD) return false;                                // routine moved/patched: unknown
+    if (rd(addrOf(0, 0x9D81)) == roomId) return true;                               // CMP #$E0 (staff pieces room)
+    const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);              // LDA #< / LDA #> tbl_9DD3_object_rules
     for (unsigned a = table, n = 0; n < 64 && a >= 0x8000 && a + 3 <= 0xFFFF; a += 4, ++n) {
         if (rd(a) == 0xFF) break;
         if (rd(a) == roomId) return true;
@@ -90,9 +90,9 @@ bool RoomRenderer::roomMayHideObjects(const std::vector<std::uint8_t>& prg, int 
 unsigned RoomRenderer::conditionalObjectSlots(const std::vector<std::uint8_t>& prg, int roomId) {
     if (prg.size() < 0x8000) return 0;
     auto rd = [&](unsigned a) { return prg[(a - 0x8000u) & 0x7FFFu]; };  // bank 0
-    if (rd(0x9D6F) != 0xAD) return 0;
-    if (rd(0x9D81) == roomId) return 7;
-    const unsigned table = rd(0x9D75) | (rd(0x9D79) << 8);
+    if (rd(addrOfVerified(0, 0x9D6F)) != 0xAD) return 0;
+    if (rd(addrOf(0, 0x9D81)) == roomId) return 7;
+    const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);
     unsigned m = 0;
     for (unsigned a = table, n = 0; n < 64 && a >= 0x8000 && a + 3 <= 0xFFFF; a += 4, ++n) {
         if (rd(a) == 0xFF) break;
@@ -348,13 +348,14 @@ RoomRenderer::SpecialTest RoomRenderer::testSpecialBlock(int roomId, const std::
     // moves it to $8950) and after the drawing frame's ($8992 -> $89E4). The first STA $2001 in
     // $8931-$8967 is where rendering comes back on.
     const auto& code = nes.prg();
-    std::uint16_t kOn = 0x8967;
-    for (std::uint16_t a = 0x8931; a < 0x8967; ++a)
+    const std::uint16_t loopStart = addrOf(0, 0x8931), loopOn = addrOf(0, 0x8967);
+    std::uint16_t kOn = loopOn;
+    for (std::uint16_t a = loopStart; a < loopOn; ++a)
         if (code[a - 0x8000] == 0x8D && code[a - 0x7FFF] == 0x01 && code[a - 0x7FFE] == 0x20) {
             kOn = a;
             break;
         }
-    const std::uint16_t kOff = 0x8922, kOff2 = 0x8992, kOn2 = 0x89E4;
+    const std::uint16_t kOff = addrOf(0, 0x8922), kOff2 = addrOf(0, 0x8992), kOn2 = addrOf(0, 0x89E4);
     nes.setBreakpoint(0, kOff);
     nes.addBreakpoint(0, kOn);
     nes.addBreakpoint(0, kOff2);

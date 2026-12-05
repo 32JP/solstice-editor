@@ -5,15 +5,10 @@
 #include <vector>
 
 #include "core/asm_build.hpp"
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 
 namespace sol {
-
-struct AsmLabel {
-    int bank = 0;  // 0-3 (bank_00, bank_01, bank_02, bank_FF)
-    std::string name;
-    u16 value = 0;
-};
 
 struct AsmProjectBuild {
     Rom rom;

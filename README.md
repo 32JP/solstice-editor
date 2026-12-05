@@ -203,11 +203,19 @@ and that ROM is what you edit; the title says "(disassembly)". In this mode:
 - **Changes made to the folder's files outside the editor** (`.asm`, `.inc`, `.cfg`, `.lua`, `incbin/`; checked every
   second) are assembled again automatically. With unsaved edits it asks first: assemble again and keep your edits on
   top of the new ROM, assemble again and discard them, or not now (File > Assemble disassembly again does it later).
-- **Moved code is caught:** the labels are read from ld65's debug file, and labels named after an address
-  (`tbl_9D42_exit_rules`, `sub_9CE4_...`, `_off001_BACE_01`) that are now somewhere else mean code was inserted or
-  removed before them. The editor still finds its tables at fixed addresses, so it would read and write the wrong
-  bytes: saving is turned off and the status bar names a moved label until the code size is restored.
-`core/asm_project.*`, `app/editor_project.cpp`, `tests/asm_project_test.cpp`.
+- **Code may move:** you can add or remove code and data in the `.asm` files. The labels are read from ld65's debug
+  file; labels are named after their address in the original game (`tbl_9D42_exit_rules`, `loc_880A_start_room`,
+  `_off001_BACE_01`), so the editor knows where each part of the game went. Every table, patch site and emulator
+  breakpoint it uses is moved by as much as the nearest such label before it (`core/layout.*`), and the code checks
+  it already made (does this code still read the table there?) are made at the new places. The status bar says how
+  many labels moved.
+- **Unless it cannot tell:** an address the editor uses that has no label of its own, between two labels whose
+  distance changed (you added code in that routine before it), could be anywhere in between. Saving is then turned
+  off and the status bar names it (`bank 0 $8E3F`); a label named after that original address (`loc_8E3F_...`) on
+  the moved instruction fixes it. Addresses whose bytes the editor compares with the original game before using
+  them (game-fix sites, the code checks) never block saving: if they do not match, that feature is just left alone.
+`core/asm_project.*`, `core/layout.*`, `app/editor_project.cpp`, `tests/asm_project_test.cpp`, `tests/layout_test.cpp`
+(code moved in banks 0-2: same data, same renders, same demo, fixes applied, an edit saved back).
 
 File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
 the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first

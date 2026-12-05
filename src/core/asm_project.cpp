@@ -33,29 +33,6 @@ std::string field(const std::string& line, const std::string& key) {
     return line.substr(p, e == std::string::npos ? std::string::npos : e - p);
 }
 
-bool isHex4(const std::string& s, std::size_t at) {
-    if (at + 4 > s.size()) return false;
-    for (std::size_t i = at; i < at + 4; ++i)
-        if (!std::isxdigit(static_cast<unsigned char>(s[i])) || std::islower(static_cast<unsigned char>(s[i]))) return false;
-    return at + 4 == s.size() || s[at + 4] == '_';
-}
-
-// The address in a label's name: "tbl_9D42_exit_rules" -> $9D42, "_off001_BACE_01" -> $BACE; -1 if none.
-long addressInName(const std::string& n) {
-    std::size_t p = 0;
-    if (n.rfind("_off", 0) == 0) {
-        p = n.find('_', 1);
-        if (p == std::string::npos) return -1;
-        ++p;
-    } else {
-        while (p < n.size() && std::islower(static_cast<unsigned char>(n[p]))) ++p;
-        if (p == 0 || p >= n.size() || n[p] != '_') return -1;
-        ++p;
-    }
-    if (!isHex4(n, p)) return -1;
-    return std::strtol(n.substr(p, 4).c_str(), nullptr, 16);
-}
-
 }  // namespace
 
 bool isAsmProject(const std::string& dir) {

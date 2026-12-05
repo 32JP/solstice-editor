@@ -7,18 +7,19 @@
 #include <string>
 #include <vector>
 
+#include "core/layout.hpp"
 #include "core/rom.hpp"
 
 namespace sol {
 
 constexpr int kDemoCount = 7;
-constexpr u16 kDemoRooms = 0xBAB2;
-constexpr u16 kDemoExits = 0xBAB9;
-constexpr u16 kDemoPtrLo = 0xBAC0;
-constexpr u16 kDemoPtrHi = 0xBAC7;
-constexpr u16 kDemoPoolStart = 0xBACE;
-constexpr u16 kDemoPoolEnd = 0xBBA0;  // exclusive; code follows
-constexpr int kDemoPoolSize = kDemoPoolEnd - kDemoPoolStart;
+constexpr RomAddr kDemoRooms{0, 0xBAB2};
+constexpr RomAddr kDemoExits{0, 0xBAB9};
+constexpr RomAddr kDemoPtrLo{0, 0xBAC0};
+constexpr RomAddr kDemoPtrHi{0, 0xBAC7};
+constexpr RomAddr kDemoPoolStart{0, 0xBACE};
+constexpr RomEnd kDemoPoolEnd{0, 0xBBA0};  // exclusive; code follows
+inline int demoPoolSize() { return kDemoPoolEnd - kDemoPoolStart; }
 
 struct Demos {
     bool loaded = false;  // false: unknown code, leave the ROM's demos alone

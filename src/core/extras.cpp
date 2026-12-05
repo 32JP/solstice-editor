@@ -4,27 +4,34 @@
 #include <initializer_list>
 #include <utility>
 
+#include "core/layout.hpp"
+
 namespace sol {
 
 namespace {
 
 constexpr int kBank0 = 0, kBank2 = 2;
 
+// Addresses in the original game; RomAddr gives where they are now (core/layout.hpp).
 // bank 0 operands
-constexpr u16 kStartPotions = 0x8D1B, kContinuePotions = 0x814C, kStartLives = 0x8D46, kContinueLives = 0x812B;
+constexpr RomAddr kStartPotions{0, 0x8D1B}, kContinuePotions{0, 0x814C}, kStartLives{0, 0x8D46}, kContinueLives{0, 0x812B};
 // bank 0 palettes
-constexpr u16 kPlayerPal = 0xB7D9, kPausePal = 0xB7F9, kIntroPal = 0x86D5, kPresentsPal = 0xBC30, kPresentsPalAfter = 0xBC50;
+constexpr RomAddr kPlayerPal{0, 0xB7D9}, kPausePal{0, 0xB7F9}, kIntroPal{0, 0x86D5}, kPresentsPal{0, 0xBC30},
+    kPresentsPalAfter{0, 0xBC50};
 // bank 2: presents screen (sub_8404_draw_tilemap tables, entries $49 and $4A)
-constexpr u16 kMapPpuLo = 0x8452, kMapPpuHi = 0x849D, kMapLo = 0x84E8, kMapHi = 0x8533, kMapWidth = 0x857E, kMapRows = 0x85C9,
-              kMapAdd = 0x8614;
+constexpr RomAddr kMapPpuLo{2, 0x8452}, kMapPpuHi{2, 0x849D}, kMapLo{2, 0x84E8}, kMapHi{2, 0x8533}, kMapWidth{2, 0x857E},
+    kMapRows{2, 0x85C9}, kMapAdd{2, 0x8614};
+constexpr RomAddr kDrawTilemap{2, 0x8404};
 constexpr int kLogoEntry = 0x49, kPresentsEntry = 0x4A;
-constexpr u16 kPresentsChr = 0xB058;
-constexpr u16 kSpriteY = 0xB026, kSpriteTile = 0xB02B, kSpriteX = 0xB035;  // LDA # operands
+constexpr RomAddr kPresentsChr{2, 0xB058};
+constexpr RomAddr kSpriteY{2, 0xB026}, kSpriteTile{2, 0xB02B}, kSpriteX{2, 0xB035};  // LDA # operands
 // bank 2: cheat
-constexpr u16 kCheatLength = 0xBC1B, kCheatLives = 0xBC1F, kCheatPotions = 0xBC24, kCheatTable = 0xBC3F;
+constexpr RomAddr kCheatLength{2, 0xBC1B}, kCheatLives{2, 0xBC1F}, kCheatPotions{2, 0xBC24}, kCheatTable{2, 0xBC3F};
 constexpr int kCheatMax = 64;  // $BC3F-$BC7E: the table and unused $FF bytes after it
 
-bool is(const Rom& rom, int bank, u16 pc, std::initializer_list<u8> bytes) {
+// The bytes at `originalPc` (an address in the original game) are `bytes`.
+bool is(const Rom& rom, int bank, u16 originalPc, std::initializer_list<u8> bytes) {
+    u16 pc = addrOfVerified(bank, originalPc);
     for (u8 b : bytes)
         if (rom.read(bank, pc++) != b) return false;
     return true;
@@ -37,18 +44,22 @@ bool valuesCode(const Rom& rom) {
            is(rom, kBank0, 0x812A, {0xA9}) && is(rom, kBank0, 0x812C, {0x8D, 0x89, 0x07});
 }
 bool palettesCode(const Rom& rom) {
-    return is(rom, kBank0, 0xBC0F, {0xBD, 0xD9, 0xB7}) && is(rom, kBank0, 0x8CC4, {0xBD, 0xF9, 0xB7}) &&
-           is(rom, kBank0, 0x8459, {0xA2, 0xD5, 0xA0, 0x86}) && is(rom, kBank0, 0x85D9, {0xA2, 0xD5, 0xA0, 0x86});
+    return is(rom, kBank0, 0xBC0F, {0xBD, lo(kPlayerPal), hi(kPlayerPal)}) && is(rom, kBank0, 0x8CC4, {0xBD, lo(kPausePal), hi(kPausePal)}) &&
+           is(rom, kBank0, 0x8459, {0xA2, lo(kIntroPal), 0xA0, hi(kIntroPal)}) &&
+           is(rom, kBank0, 0x85D9, {0xA2, lo(kIntroPal), 0xA0, hi(kIntroPal)});
 }
 bool presentsCode(const Rom& rom) {
-    return is(rom, kBank2, 0xB008, {0xA9, 0x58, 0x85, 0x22, 0xA9, 0xB0}) && is(rom, kBank2, 0xB01B, {0xA2, 0x49, 0x20, 0x04, 0x84}) &&
-           is(rom, kBank2, 0xB020, {0xA2, 0x4A, 0x20, 0x04, 0x84}) && is(rom, kBank2, 0x8404, {0xBD, 0x52, 0x84}) &&
+    return is(rom, kBank2, 0xB008, {0xA9, lo(kPresentsChr), 0x85, 0x22, 0xA9, hi(kPresentsChr)}) &&
+           is(rom, kBank2, 0xB01B, {0xA2, 0x49, 0x20, lo(kDrawTilemap), hi(kDrawTilemap)}) &&
+           is(rom, kBank2, 0xB020, {0xA2, 0x4A, 0x20, lo(kDrawTilemap), hi(kDrawTilemap)}) &&
+           is(rom, kBank2, 0x8404, {0xBD, lo(kMapPpuLo), hi(kMapPpuLo)}) &&
            is(rom, kBank2, 0xB025, {0xA9}) && is(rom, kBank2, 0xB027, {0x8D, 0x00, 0x02, 0xA9}) &&
            is(rom, kBank2, 0xB02C, {0x8D, 0x01, 0x02}) && is(rom, kBank2, 0xB034, {0xA9}) && is(rom, kBank2, 0xB036, {0x8D, 0x03, 0x02}) &&
-           is(rom, kBank0, 0xBCD3, {0xA2, 0x30, 0xA0, 0xBC}) && is(rom, kBank0, 0xBCE2, {0xA2, 0x50, 0xA0, 0xBC});
+           is(rom, kBank0, 0xBCD3, {0xA2, lo(kPresentsPal), 0xA0, hi(kPresentsPal)}) &&
+           is(rom, kBank0, 0xBCE2, {0xA2, lo(kPresentsPalAfter), 0xA0, hi(kPresentsPalAfter)});
 }
 bool cheatCode(const Rom& rom) {
-    return is(rom, kBank2, 0xBBFF, {0xBD, 0x3F, 0xBC}) && is(rom, kBank2, 0xBC0F, {0xBD, 0x3F, 0xBC}) &&
+    return is(rom, kBank2, 0xBBFF, {0xBD, lo(kCheatTable), hi(kCheatTable)}) && is(rom, kBank2, 0xBC0F, {0xBD, lo(kCheatTable), hi(kCheatTable)}) &&
            is(rom, kBank2, 0xBC1A, {0xC9}) && is(rom, kBank2, 0xBC1E, {0xA9}) && is(rom, kBank2, 0xBC20, {0x8D, 0x89, 0x07}) &&
            is(rom, kBank2, 0xBC23, {0xA9}) && is(rom, kBank2, 0xBC25, {0x8D, 0x84, 0x07});
 }

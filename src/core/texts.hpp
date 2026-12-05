@@ -46,7 +46,7 @@ struct GameTexts {
     // sub-palette 1 = text & border). cutscenePalOf: entry -> palette.
     std::array<TextBlock, kCutsceneTexts> cutscene;
     std::vector<std::array<u8, 32>> cutscenePals;
-    std::vector<u16> cutscenePalAddr;  // where each is (palettes stay in place)
+    std::vector<u16> cutscenePalAddr;  // where each is, in the original game (palettes stay in place)
     std::array<int, kCutsceneTexts> cutscenePalOf{};
     std::array<int, kCutsceneTexts> cutsceneOrder{};  // entries in ROM order (written back in that order)
 
@@ -67,7 +67,7 @@ struct GameTexts {
     std::vector<TextBlock> bigText;
     std::array<int, kBigPictureItems> bigTextOf{};
     std::vector<std::array<u8, 41>> bigPals;
-    std::vector<u16> bigPalAddr;
+    std::vector<u16> bigPalAddr;  // in the original game, like cutscenePalAddr
     std::array<int, kBigPictureItems> bigPalOf{};
 
     std::array<u8, kHiddenMessageSize> hidden{};  // plain ASCII, never shown by the game

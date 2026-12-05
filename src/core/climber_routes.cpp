@@ -232,10 +232,10 @@ ClimberRoutes readClimberRoutes(const Rom& rom) {
 bool writeClimberRoutes(Rom& rom, const ClimberRoutes& routes, std::string* error) {
     if (!routes.loaded) return true;
     const int need = routes.bytesUsed();
-    if (need > kRoutePoolSize) {
+    if (need > routePoolSize()) {
         if (error)
             *error = "climber routes need " + std::to_string(need) + " bytes but only " +
-                     std::to_string(kRoutePoolSize) + " are available";
+                     std::to_string(routePoolSize()) + " are available";
         return false;
     }
     // Bodies in order of first use, so the original data packs back byte for byte.
