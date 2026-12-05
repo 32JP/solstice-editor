@@ -1,0 +1,103 @@
+# Builds the editor on Windows, Linux and macOS and runs every test. No ROM is stored anywhere: each job checks out
+# the disassembly, assembles the ROM from it and puts the editor inside it as editor/, the layout the tests expect.
+# A pushed v* tag also publishes a GitHub release with the three builds.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # The disassembly repository (override with a repository variable DISASM_REPO = owner/name).
+  DISASM_REPO: ${{ vars.DISASM_REPO || format('{0}/solstice-disassembly', github.repository_owner) }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: windows }
+          - { os: ubuntu-latest, name: linux }
+          - { os: macos-latest, name: macos }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    defaults:
+      run:
+        shell: ${{ matrix.name == 'windows' && 'msys2 {0}' || 'bash' }}
+    steps:
+      - name: Check out the disassembly
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DISASM_REPO }}
+          path: disasm
+      - name: Check out the editor
+        uses: actions/checkout@v4
+        with:
+          path: disasm/editor
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Install tools (Windows)
+        if: matrix.name == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit   # keeps the runner's Python on PATH
+          install: >-
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-SDL2 mingw-w64-x86_64-nlohmann-json zip
+      - name: Install tools (Linux)
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev nlohmann-json3-dev cc65 lua5.3
+      - name: Install tools (macOS)
+        if: matrix.name == 'macos'
+        run: brew install ninja sdl2 nlohmann-json cc65 lua
+
+      - name: Assemble the ROM from the disassembly
+        run: python disasm/_misc/tools/assemble.py --check
+
+      - name: Configure
+        run: cmake -S disasm/editor -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 900
+
+      - name: Package
+        run: |
+          mkdir -p pkg/solstice-editor
+          if [ "${{ matrix.name }}" = windows ]; then exe=.exe; else exe=; fi
+          cp build/soledit$exe build/soltool$exe disasm/editor/README.md disasm/editor/LICENSE pkg/solstice-editor/
+          cd pkg
+          if [ "${{ matrix.name }}" = windows ]; then
+            zip -r ../solstice-editor-${{ matrix.name }}.zip solstice-editor
+          else
+            tar -czf ../solstice-editor-${{ matrix.name }}.tar.gz solstice-editor
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: solstice-editor-${{ matrix.name }}
+          path: solstice-editor-${{ matrix.name }}.*
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "${{ github.ref_name }}" dist/* --repo "${{ github.repository }}"
+          --title "${{ github.ref_name }}" --generate-notes

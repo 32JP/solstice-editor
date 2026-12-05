@@ -70,7 +70,9 @@ int runIn(const fs::path& cwd, const std::string& program, const std::vector<std
     }
     return code;
 #else
-    std::string cmd = "cd " + quoted(cwd.string()) + " && timeout 60 " + quoted(program);
+    // macOS has no timeout(1) unless coreutils is installed; run without the limit there.
+    std::string cmd = "if command -v timeout >/dev/null 2>&1; then T='timeout 60'; else T=; fi; cd " +
+                      quoted(cwd.string()) + " && $T " + quoted(program);
     for (const auto& a : args) cmd += " " + quoted(a);
     cmd += " < /dev/null >> soledit_asm.log 2>&1";
     return std::system(cmd.c_str());
@@ -97,7 +99,31 @@ AsmTools findAsmTools(const std::string& disassemblyDir) {
 #endif
         return onPath;
     };
-    return {pick("lua53", "lua5.3"), pick("ca65", "ca65"), pick("ld65", "ld65")};
+#ifdef _WIN32
+    const std::string lua = "lua5.3";
+#else
+    // Linux packages call it lua5.3; Homebrew only has lua (5.4 runs preparations.lua too).
+    std::string lua = "lua5.3";
+    if (const char* path = std::getenv("PATH")) {
+        auto onPath = [&](const std::string& name) {
+            std::string dirs = path;
+            for (size_t start = 0; start <= dirs.size();) {
+                size_t end = dirs.find(':', start);
+                if (end == std::string::npos) end = dirs.size();
+                std::error_code ec;
+                if (end > start && fs::exists(fs::path(dirs.substr(start, end - start)) / name, ec)) return true;
+                start = end + 1;
+            }
+            return false;
+        };
+        for (const char* name : {"lua5.3", "lua53", "lua"})
+            if (onPath(name)) {
+                lua = name;
+                break;
+            }
+    }
+#endif
+    return {pick("lua53", lua), pick("ca65", "ca65"), pick("ld65", "ld65")};
 }
 
 AsmWorkDir::~AsmWorkDir() {

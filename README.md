@@ -1,8 +1,28 @@
 # Solstice level editor
 
-WYSIWYG room editor for *Solstice – The Quest for the Staff of Demnos* (NES). Plan: `../_misc/editor_research/PLAN.md`.
+WYSIWYG room editor for *Solstice – The Quest for the Staff of Demnos* (NES). It edits the ROM directly and draws
+every room by running the game's own code in a built-in emulator, so the canvas shows exactly what the game shows.
+It can also write its edits into the Solstice disassembly
+([solstice-disassembly](https://github.com/32JP/solstice-disassembly)) and open that folder as a project. Paths
+starting with `../` in this README are in that repository, with the editor checked out inside it as `editor/`
+(the layout the defaults expect).
 
-## Build (Windows, MSYS2 MinGW64)
+**No ROM is included.** You need your own copy of the game (iNES, 131,088 bytes, SHA-1
+`992DA7FAC9248204CDDCDF2E37412007359603BA`), or the ROM assembled from the disassembly.
+
+Licensed under the MIT license (`LICENSE`). Dear ImGui (MIT) is downloaded at configure time; SDL2 (zlib) and
+nlohmann-json (MIT) come from your package manager. Solstice itself belongs to its rights holders.
+
+## Download
+
+Builds for Windows, Linux and macOS are attached to each GitHub release. The Windows build needs nothing else; the
+Linux and macOS builds need SDL2 (`apt install libsdl2-2.0-0`, `brew install sdl2`). The macOS build is not
+signed: right-click > Open the first time. Exporting to the disassembly also needs ca65, ld65 and Lua 5.3 (the
+disassembly has them for Windows; elsewhere `apt install cc65 lua5.3` or `brew install cc65 lua`).
+
+## Build
+
+Windows (MSYS2 MinGW64):
 
 ```bash
 pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2 mingw-w64-x86_64-nlohmann-json
@@ -12,10 +32,17 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Linux/macOS: install a C++17 compiler, CMake, Ninja, SDL2 and nlohmann-json from the package manager and use the same commands.
+Linux: `apt install g++ cmake ninja-build libsdl2-dev nlohmann-json3-dev`; macOS: `brew install cmake ninja sdl2
+nlohmann-json`. Then the same cmake commands.
 
 On MinGW the executables are linked statically (runtime + SDL2), so they run from Explorer without MSYS2 on PATH;
 set `-DSOLSTICE_STATIC_RUNTIME=OFF` to link dynamically instead. The first configure downloads Dear ImGui 1.91.8 from GitHub. Configure with `-DSOLSTICE_BUILD_EDITOR=OFF` to build only the command-line tools.
+
+The tests need the ROM and the disassembly: by default `../_solstice.nes` and `..` (the editor checked out inside
+the disassembly folder); set `-DSOLSTICE_ROM=<rom>` and `-DSOLSTICE_DISASM=<folder>` otherwise. The disassembly's
+`python _misc/tools/assemble.py` builds the ROM on any OS. GitHub Actions (`.github/workflows/ci.yml`) does exactly
+that: it checks out the disassembly, assembles the ROM and runs every test on Windows, Linux and macOS; a pushed
+`v*` tag also builds the release archives.
 
 ## soledit (editor)
 
