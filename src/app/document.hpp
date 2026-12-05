@@ -1,0 +1,86 @@
+#pragma once
+// Editable state: the ROM the user opened, the room bank being edited, undo/redo history and
+// the ROM image rebuilt from the current edits (used for rendering and saving).
+#include <string>
+#include <vector>
+
+#include "core/patches.hpp"
+#include "core/roombank.hpp"
+
+namespace sol {
+
+class Document {
+public:
+    bool open(const std::string& path, std::string* error);
+    bool isOpen() const { return open_; }
+    const std::string& path() const { return path_; }
+
+    RoomBank& bank() { return bank_; }
+    const RoomBank& bank() const { return bank_; }
+    const Rom& baseRom() const { return base_; }
+    const RoomBank& original() const { return original_; }  // as loaded, for "modified" markers
+    bool roomModified(int id) const { return bank_.room(id) != original_.room(id); }
+
+    // Call before changing bank(); records an undo step (unless coalescing a continuous edit).
+    void beginChange(bool coalesce = false);
+    void endCoalescing() { coalescing_ = false; }
+    bool undo();
+    bool redo();
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+
+    bool dirty() const { return version_ != savedVersion_; }
+    unsigned version() const { return version_; }
+
+    // Re-encodes the bank into a fresh copy of the base ROM. When the rooms do not fit and
+    // unreferenced data can be dropped, it is dropped automatically (reported via `notice`).
+    bool rebuild(std::string* error, std::string* notice);
+    const Rom& builtRom() const { return built_; }
+    std::vector<u8> builtPrg() const;
+    std::size_t usedBytes() const { return bank_.usedBytes(); }
+
+    bool saveRom(const std::string& path, std::string* error);
+    bool exportJson(const std::string& path, std::string* error) const;
+    bool importJson(const std::string& path, std::string* error);
+
+    // Clears all room data (RoomBank::clearAll). Permanent: the undo history goes too, and the cleared
+    // rooms become the "original" ones. The ROM file only changes when it is saved.
+    void clearAll();
+
+    // Gives room `id` its own copy of shared room data (e.g. $A2, which shares $00).
+    void unshareRoom(int id);
+
+    // Game-code patch "Stable tiles for key-locked exits" (core/patches.hpp).
+    PatchState baseKeyExitPatch() const { return baseKeyExitPatch_; }
+    bool keyExitPatchEnabled() const { return keyExitPatch_; }
+    bool canEnableKeyExitPatch() const { return baseKeyExitPatch_ != PatchState::Conflict; }
+    void enableKeyExitPatch();
+    // Game-code patch "Special block check after the screen is back on" (core/patches.hpp). Optional
+    // both ways: turning it off restores the original bytes when the ROM is saved.
+    PatchState baseSpecialTimingPatch() const { return baseSpecialTimingPatch_; }
+    bool specialTimingPatchEnabled() const { return specialTimingPatch_; }
+    bool canToggleSpecialTimingPatch() const { return baseSpecialTimingPatch_ != PatchState::Conflict; }
+    void setSpecialTimingPatch(bool on);
+    // The opened ROM had the first version of that patch (it broke detonators); it is replaced
+    // with the current one when the ROM is saved.
+    bool upgradedSpecialTimingPatch() const { return upgradedSpecialTimingPatch_; }
+    // The ROM rooms are built into: the opened ROM plus the enabled code patches.
+    Rom buildBase() const;
+
+private:
+    static constexpr std::size_t kMaxUndo = 300;
+    bool open_ = false;
+    std::string path_;
+    Rom base_, built_;
+    RoomBank bank_, original_;
+    std::vector<RoomBank> undo_, redo_;
+    bool coalescing_ = false;
+    unsigned version_ = 0, savedVersion_ = 0;
+    PatchState baseKeyExitPatch_ = PatchState::NotApplied;
+    bool keyExitPatch_ = false;
+    PatchState baseSpecialTimingPatch_ = PatchState::NotApplied;
+    bool specialTimingPatch_ = false;
+    bool upgradedSpecialTimingPatch_ = false;
+};
+
+}  // namespace sol

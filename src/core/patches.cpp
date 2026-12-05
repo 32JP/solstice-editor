@@ -1,0 +1,128 @@
+#include "core/patches.hpp"
+
+#include <cstdio>
+
+namespace sol {
+
+PatchState patchState(const Rom& rom, const CodePatch& patch) {
+    bool allOriginal = true, allPatched = true;
+    for (const auto& e : patch.edits)
+        for (std::size_t i = 0; i < e.patched.size(); ++i) {
+            const u8 b = rom.read(e.bank, static_cast<u16>(e.addr + i));
+            if (b != e.original[i]) allOriginal = false;
+            if (b != e.patched[i]) allPatched = false;
+        }
+    if (allPatched) return PatchState::Applied;
+    if (allOriginal) return PatchState::NotApplied;
+    return PatchState::Conflict;
+}
+
+bool applyPatch(Rom& rom, const CodePatch& patch, std::string* error) {
+    const PatchState s = patchState(rom, patch);
+    if (s == PatchState::Applied) return true;
+    if (s == PatchState::Conflict) {
+        if (error)
+            *error = std::string("cannot apply \"") + patch.title +
+                     "\": the code it changes differs from the original game (modified disassembly?)";
+        return false;
+    }
+    for (const auto& e : patch.edits)
+        for (std::size_t i = 0; i < e.patched.size(); ++i) rom.write(e.bank, static_cast<u16>(e.addr + i), e.patched[i]);
+    return true;
+}
+
+bool revertPatch(Rom& rom, const CodePatch& patch) {
+    if (patchState(rom, patch) != PatchState::Applied) return false;
+    for (const auto& e : patch.edits)
+        for (std::size_t i = 0; i < e.original.size(); ++i) rom.write(e.bank, static_cast<u16>(e.addr + i), e.original[i]);
+    return true;
+}
+
+namespace {
+// Bank 0 $8931-$8969 in the original game (after INC ram_07B7 at $892E), three pieces:
+//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482 / CLC / LDA ram_0799_flag / BEQ +3 /
+//           JSR sub_9694 / BCC +3 / JMP loc_87F4                                            (23 bytes)
+//   bonus   LDA ram_079C / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch
+//           .byte con_bsw_set_bonus_picked_flag / LDA #$00 / STA ram_079C                    (17 bytes)
+//   on      LDA #$23 / STA $2006 / LDA #$40 / STA $2006 / LDA ram_for_2001 / AND #$EF / STA $2001 (17)
+const std::vector<u8> kCheck = {0xA9, 0x00, 0x85, 0x46, 0xA2, 0x00, 0x20, 0x82, 0x94, 0x18, 0xAD, 0x99,
+                                0x07, 0xF0, 0x03, 0x20, 0x94, 0x96, 0x90, 0x03, 0x4C, 0xF4, 0x87};
+const std::vector<u8> kBonus = {0xAD, 0x9C, 0x07, 0xF0, 0x0C, 0x38, 0xE9, 0xC0, 0x20,
+                                0x26, 0xFE, 0x36, 0xA9, 0x00, 0x8D, 0x9C, 0x07};
+const std::vector<u8> kScreenOn = {0xA9, 0x23, 0x8D, 0x06, 0x20, 0xA9, 0x40, 0x8D, 0x06,
+                                   0x20, 0xA5, 0xFE, 0x29, 0xEF, 0x8D, 0x01, 0x20};
+
+std::vector<u8> joined(std::initializer_list<const std::vector<u8>*> parts) {
+    std::vector<u8> r;
+    for (const auto* p : parts) r.insert(r.end(), p->begin(), p->end());
+    return r;
+}
+}  // namespace
+
+const CodePatch& specialTimingPatch() {
+    // Patched: bonus, on, check. The bonus/detonator flag is a bit in CHR-RAM written through
+    // $2006/$2007 (bank 2 $8065), so it must stay before rendering is turned back on (a real PPU
+    // breaks $2007 accesses while rendering). Its BEQ +12 still skips to the next piece (now "on");
+    // check's BEQ / BCC are inside it, and its BCC +3 now lands on $896A (the wait for the NMI) instead
+    // of on "bonus". JMP loc_87F4 (a room reload) starts by waiting for the NMI, which turns
+    // rendering off.
+    static const CodePatch patch = {
+        "special-check-timing",
+        "Special block check after the screen is back on",
+        "Stops the room from shaking (and the game slowing down) while Shadax stands on an escalator or spike "
+        "late in the room's special block list, or dies on one: the game turns the screen back on before "
+        "checking the special blocks instead of after.",
+        {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kBonus, &kScreenOn, &kCheck})}},
+    };
+    return patch;
+}
+
+const CodePatch& specialTimingPatchV1() {
+    static const CodePatch patch = {
+        "special-check-timing-v1",
+        "Special block check after the screen is back on (version 1)",
+        "First version: also moved the bonus/detonator flag write after rendering is on, which breaks "
+        "detonators on real hardware.",
+        {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kScreenOn, &kCheck, &kBonus})}},
+    };
+    return patch;
+}
+
+const CodePatch& keyExitTilePatch() {
+    // New code lives in bank 0's unused $FCB9-$FCFF (filled with $FF in the original).
+    //
+    // $FCB9 check_SE:  JSR sub_9CE4 / BNE done / LDA #$FE / STA ram_0774 / LDA #$00 / done: RTS
+    // $FCC6 check_SW:  same with ram_0772
+    // $FCD3 exit_SW:   LDA ram_0772 / CMP #$FE / BNE done / LDA $00 / CLC / ADC #$04 / STA $00
+    //                  done: LDA ram_0772 / RTS          ($00 = ram_0000_t04, the tile counter)
+    // $FCE5 exit_SE:   same with ram_0774
+    // Call sites: $AD0C (SE check) and $AD84 (SW check) JSR sub_9CE4 -> check_SE / check_SW;
+    //             $AA64 / $AA92 LDA ram_0772 / LDA ram_0774 -> JSR exit_SW / exit_SE
+    //             (flags and A are the same as after the original LDA, so the BMI that follows works).
+    auto check = [](u8 ramLo) {
+        return std::vector<u8>{0x20, 0xE4, 0x9C, 0xD0, 0x07, 0xA9, 0xFE, 0x8D, ramLo, 0x07, 0xA9, 0x00, 0x60};
+    };
+    auto exitStep = [](u8 ramLo) {
+        return std::vector<u8>{0xAD, ramLo, 0x07, 0xC9, 0xFE, 0xD0, 0x07, 0xA5, 0x00,
+                               0x18, 0x69, 0x04, 0x85, 0x00, 0xAD, ramLo, 0x07, 0x60};
+    };
+    auto ff = [](std::size_t n) { return std::vector<u8>(n, 0xFF); };
+    static const CodePatch patch = {
+        "key-exit-tiles",
+        "Stable tiles for key-locked exits",
+        "Keeps special-block tile numbers the same whether a key-locked SE/SW exit is open or closed.",
+        {
+            {0, 0xFCB9, ff(13), check(0x74)},
+            {0, 0xFCC6, ff(13), check(0x72)},
+            {0, 0xFCD3, ff(18), exitStep(0x72)},
+            {0, 0xFCE5, ff(18), exitStep(0x74)},
+            {0, 0xAD0C, {0x20, 0xE4, 0x9C}, {0x20, 0xB9, 0xFC}},
+            {0, 0xAD84, {0x20, 0xE4, 0x9C}, {0x20, 0xC6, 0xFC}},
+            {0, 0xAA64, {0xAD, 0x72, 0x07}, {0x20, 0xD3, 0xFC}},
+            {0, 0xAA92, {0xAD, 0x74, 0x07}, {0x20, 0xE5, 0xFC}},
+        },
+    };
+    return patch;
+}
+
+}  // namespace sol

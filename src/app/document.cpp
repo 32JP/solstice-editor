@@ -1,0 +1,226 @@
+#include "app/document.hpp"
+
+#include <fstream>
+
+#include "core/room_json.hpp"
+
+namespace sol {
+
+bool Document::open(const std::string& path, std::string* error) {
+    Rom rom;
+    RoomBank bank;
+    if (!rom.load(path, error) || !decodeRoomBank(rom, bank, error)) return false;
+    base_ = rom;
+    built_ = std::move(rom);
+    original_ = bank;
+    bank_ = std::move(bank);
+    path_ = path;
+    undo_.clear();
+    redo_.clear();
+    coalescing_ = false;
+    version_ = savedVersion_ = 0;
+    baseKeyExitPatch_ = patchState(base_, keyExitTilePatch());
+    keyExitPatch_ = baseKeyExitPatch_ == PatchState::Applied;
+    // A ROM saved with the first version of the special-timing patch: back to the original bytes
+    // in the base, the current version on (written when the ROM is saved).
+    upgradedSpecialTimingPatch_ = patchState(base_, specialTimingPatchV1()) == PatchState::Applied;
+    if (upgradedSpecialTimingPatch_) revertPatch(base_, specialTimingPatchV1());
+    baseSpecialTimingPatch_ = patchState(base_, specialTimingPatch());
+    specialTimingPatch_ = upgradedSpecialTimingPatch_ || baseSpecialTimingPatch_ == PatchState::Applied;
+    if (upgradedSpecialTimingPatch_) version_ = 1;  // unsaved change
+    open_ = true;
+    return true;
+}
+
+void Document::beginChange(bool coalesce) {
+    ++version_;
+    if (coalesce && coalescing_) return;
+    coalescing_ = coalesce;
+    undo_.push_back(bank_);
+    if (undo_.size() > kMaxUndo) undo_.erase(undo_.begin());
+    redo_.clear();
+}
+
+bool Document::undo() {
+    if (undo_.empty()) return false;
+    redo_.push_back(std::move(bank_));
+    bank_ = std::move(undo_.back());
+    undo_.pop_back();
+    coalescing_ = false;
+    ++version_;
+    return true;
+}
+
+bool Document::redo() {
+    if (redo_.empty()) return false;
+    undo_.push_back(std::move(bank_));
+    bank_ = std::move(redo_.back());
+    redo_.pop_back();
+    coalescing_ = false;
+    ++version_;
+    return true;
+}
+
+void Document::enableKeyExitPatch() {
+    if (keyExitPatch_ || !canEnableKeyExitPatch()) return;
+    keyExitPatch_ = true;
+    ++version_;  // not undoable: the patch only changes how hidden exits number their tiles
+}
+
+void Document::setSpecialTimingPatch(bool on) {
+    if (on == specialTimingPatch_ || !canToggleSpecialTimingPatch()) return;
+    specialTimingPatch_ = on;
+    ++version_;  // not undoable, like the other game fixes; saved with the ROM
+}
+
+Rom Document::buildBase() const {
+    Rom r = base_;
+    if (keyExitPatch_) applyPatch(r, keyExitTilePatch(), nullptr);
+    if (specialTimingPatch_) applyPatch(r, specialTimingPatch(), nullptr);
+    else revertPatch(r, specialTimingPatch());
+    return r;
+}
+
+bool Document::rebuild(std::string* error, std::string* notice) {
+    syncTeleporterTable(bank_, bank_.teleporters);  // likewise
+    syncCreditTable(bank_);  // checkpoints follow the placed credits (derived data, no undo step)
+    const Rom base = buildBase();
+    Rom out = base;
+    if (!encodeRoomBank(bank_, out, error)) {
+        if (bank_.usedBytes() > RoomBankLayout::capacity()) {
+            RoomBank trimmed = bank_;
+            const std::size_t freed = trimmed.dropRawChunks();
+            if (freed > 0 && trimmed.usedBytes() <= RoomBankLayout::capacity()) {
+                bank_ = std::move(trimmed);
+                if (notice) *notice = "Reclaimed " + std::to_string(freed) + " bytes of unused data in the room bank.";
+                out = base;
+                if (!encodeRoomBank(bank_, out, error)) return false;
+                built_ = std::move(out);
+                return true;
+            }
+        }
+        return false;
+    }
+    built_ = std::move(out);
+    return true;
+}
+
+std::vector<u8> Document::builtPrg() const {
+    return {built_.bytes().begin() + Rom::kHeaderSize, built_.bytes().end()};
+}
+
+bool Document::saveRom(const std::string& path, std::string* error) {
+    std::string notice;
+    if (!rebuild(error, &notice)) return false;
+    if (!built_.save(path, error)) return false;
+    savedVersion_ = version_;
+    return true;
+}
+
+bool Document::exportJson(const std::string& path, std::string* error) const {
+    std::ofstream f(path);
+    if (!f) {
+        if (error) *error = "cannot write " + path;
+        return false;
+    }
+    f << toJson(bank_).dump(1) << "\n";
+    return static_cast<bool>(f);
+}
+
+bool Document::importJson(const std::string& path, std::string* error) {
+    std::ifstream f(path);
+    if (!f) {
+        if (error) *error = "cannot read " + path;
+        return false;
+    }
+    try {
+        RoomBank b = roomBankFromJson(nlohmann::json::parse(f));
+        if (!b.routes.loaded) b.routes = bank_.routes;  // older exports: keep the current routes
+        if (!b.triggers.loaded) b.triggers = bank_.triggers;
+        if (!b.demos.loaded) b.demos = bank_.demos;
+        {
+            // Text: the contents from the file, where (and what shares what) from this ROM.
+            const GameTexts& in = b.texts;
+            GameTexts t = bank_.texts;
+            if (in.loaded && t.loaded && in.bigText.size() == t.bigText.size() && in.cutscenePals.size() == t.cutscenePals.size() &&
+                in.bigPals.size() == t.bigPals.size()) {
+                t.cutscene = in.cutscene;
+                t.cutscenePals = in.cutscenePals;
+                t.title = in.title;
+                t.titlePal = in.titlePal;
+                t.gameOver = in.gameOver;
+                t.continues = in.continues;
+                t.staffMessage = in.staffMessage;
+                t.endScreen = in.endScreen;
+                t.credits = in.credits;
+                t.endPal = in.endPal;
+                t.bigText = in.bigText;
+                t.bigPals = in.bigPals;
+                t.hidden = in.hidden;
+            }
+            b.texts = std::move(t);
+        }
+        {
+            // Extras: each group from the file when this ROM has it too (and the sizes match).
+            const GameExtras& in = b.extras;
+            GameExtras e = bank_.extras;
+            if (in.valuesOk && e.valuesOk) {
+                e.startPotions = in.startPotions;
+                e.continuePotions = in.continuePotions;
+                e.startLives = in.startLives;
+                e.continueLives = in.continueLives;
+            }
+            if (in.palettesOk && e.palettesOk) {
+                e.playerPal = in.playerPal;
+                e.pausePal = in.pausePal;
+                e.introPal = in.introPal;
+            }
+            if (in.presentsOk && e.presentsOk && in.logo.tiles.size() == e.logo.tiles.size() &&
+                in.presents.tiles.size() == e.presents.tiles.size()) {
+                e.logo.tiles = in.logo.tiles;
+                e.presents.tiles = in.presents.tiles;
+                e.presentsPal = in.presentsPal;
+                e.presentsPalAfter = in.presentsPalAfter;
+                e.spriteX = in.spriteX;
+                e.spriteY = in.spriteY;
+                e.spriteTile = in.spriteTile;
+            }
+            if (in.cheatOk && e.cheatOk && !in.cheatSequence.empty() &&
+                in.cheatSequence.size() <= static_cast<std::size_t>(e.cheatCapacity)) {
+                e.cheatLives = in.cheatLives;
+                e.cheatPotions = in.cheatPotions;
+                e.cheatSequence = in.cheatSequence;
+            }
+            b.extras = std::move(e);
+        }
+        // Also when this ROM's own table cannot be written.
+        if (!b.teleporters.loaded || !bank_.teleporters.loaded) b.teleporters = bank_.teleporters;
+        beginChange();
+        bank_ = std::move(b);
+    } catch (const std::exception& e) {
+        if (error) *error = std::string("invalid rooms JSON: ") + e.what();
+        return false;
+    }
+    return true;
+}
+
+void Document::clearAll() {
+    bank_.clearAll();
+    original_ = bank_;
+    undo_.clear();
+    redo_.clear();
+    coalescing_ = false;
+    ++version_;
+}
+
+void Document::unshareRoom(int id) {
+    if (bank_.aliasesOf(id).size() < 2) return;
+    beginChange();
+    const Room copy = bank_.room(id);
+    bank_.rooms.push_back(copy);
+    const int index = static_cast<int>(bank_.rooms.size()) - 1;
+    bank_.idToRoom[static_cast<std::size_t>(id)] = index;
+    bank_.layout.emplace_back(RoomChunk{index});
+}
+
+}  // namespace sol

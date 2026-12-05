@@ -1,0 +1,492 @@
+#include "core/texts.hpp"
+
+#include <algorithm>
+#include <cstdio>
+#include <map>
+
+namespace sol {
+
+namespace {
+
+// --- Where everything is (see texts.hpp) --------------------------------------------------------
+
+constexpr int kBank0 = 0, kBank1 = 1, kBank2 = 2;
+
+// bank 1: cut-scenes
+constexpr u16 kCutTextLo = 0x87B2, kCutTextHi = 0x87BC, kCutPalLo = 0x879E, kCutPalHi = 0x87A8;
+constexpr u16 kCutPool = 0x87C6, kCutPoolEnd = 0x8A92;  // $8A92: entry 0, the title screen's attributes (left alone)
+constexpr u16 kEndScreen = 0xBDBF, kEndScreenEnd = 0xBE16;
+constexpr u16 kCredits = 0xBE76, kCreditsEnd = 0xC040;
+// bank 0: palettes
+constexpr u16 kEndPal = 0xBC70, kTitlePal = 0xBC90;
+// bank 2
+constexpr u16 kHidden = 0x8000;
+constexpr u16 kStaff = 0x8786, kStaffEnd = 0x87DA;
+constexpr u16 kTitleLo = 0xA635, kTitleHi = 0xA639, kTitlePool = 0xA63D, kTitlePoolEnd = 0xA786;  // $A786: code
+constexpr u16 kGameOver = 0xA7D5, kGameOverEnd = 0xA81E;
+constexpr u16 kContinue = 0xA85E, kContinueEnd = 0xA896;
+constexpr u16 kBigPalLo = 0xA8DC, kBigPalHi = 0xA90F;
+constexpr u16 kBigTextLo = 0xAA8A, kBigTextHi = 0xAABD, kBigPool = 0xAAF0, kBigPoolEnd = 0xAB88;
+constexpr u16 kFont = 0x9A0C, kFontEnd = 0x9E7C;  // bank 2
+constexpr u16 kEndFont = 0xBB54;                   // bank 1, $170 bytes: values $48-$5E on the ending screen
+
+// The code still reads the tables from where they were.
+bool codeLooksOriginal(const Rom& rom) {
+    auto is = [&](int bank, u16 pc, std::initializer_list<u8> bytes) {
+        u16 a = pc;
+        for (u8 b : bytes)
+            if (rom.read(bank, a++) != b) return false;
+        return true;
+    };
+    return is(kBank1, 0x8563, {0xBD, 0xB2, 0x87}) && is(kBank1, 0x8568, {0xBD, 0xBC, 0x87}) &&
+           is(kBank1, 0x8572, {0xBD, 0x9E, 0x87}) && is(kBank1, 0x8577, {0xBD, 0xA8, 0x87}) &&
+           is(kBank1, 0xBCE6, {0xA9, 0xBF}) && is(kBank1, 0xBCEA, {0xA9, 0xBD}) &&
+           is(kBank0, 0x8364, {0xA9, 0x76}) && is(kBank0, 0x8368, {0xA9, 0xBE}) &&
+           is(kBank0, 0x8376, {0xA2, 0x70, 0xA0, 0xBC}) && is(kBank0, 0xBD41, {0xB9, 0x90, 0xBC}) &&
+           is(kBank2, 0x8779, {0xA9, 0x86}) && is(kBank2, 0x877D, {0xA9, 0x87}) &&
+           is(kBank2, 0xA625, {0xBD, 0x39, 0xA6}) && is(kBank2, 0xA62A, {0xBD, 0x35, 0xA6}) &&
+           is(kBank2, 0xA786, {0xA9, 0xD5}) && is(kBank2, 0xA78A, {0xA9, 0xA7}) &&
+           is(kBank2, 0xA81E, {0xA9, 0x5E}) && is(kBank2, 0xA822, {0xA9, 0xA8}) &&
+           is(kBank2, 0xA896, {0xBD, 0xDC, 0xA8}) && is(kBank2, 0xA89B, {0xBD, 0x0F, 0xA9}) &&
+           is(kBank2, 0xA5D8, {0xBD, 0x8A, 0xAA}) && is(kBank2, 0xA5DD, {0xBD, 0xBD, 0xAA});
+}
+
+u16 pointer(const Rom& rom, int bank, u16 lo, u16 hi, int i) {
+    return static_cast<u16>(rom.read(bank, static_cast<u16>(lo + i)) | (rom.read(bank, static_cast<u16>(hi + i)) << 8));
+}
+
+// How the routine reads an attribute table after $FD.
+enum class Attr { Cutscene, Bytes64 };  // sub_870F: 32 bytes, then $FF or 32 more; sub_A5E4: 64 bytes
+
+// One stream from `a`, read no further than `limit`.
+bool parseStream(const Rom& rom, int bank, u16 a, u16 limit, Attr mode, TextBlock& out) {
+    out = {};
+    while (a < limit) {
+        const u8 b = rom.read(bank, a);
+        if (b == 0xFF) {
+            out.tail = {0xFF};
+            return true;
+        }
+        if (b == 0xFE) {
+            if (a + 3 > limit) return false;
+            if (a + 3 < limit && rom.read(bank, static_cast<u16>(a + 3)) == 0xFD) {
+                unsigned end = a + 4u + (mode == Attr::Cutscene ? 32u : 64u);
+                if (mode == Attr::Cutscene) end = (end < limit && rom.read(bank, static_cast<u16>(end)) == 0xFF) ? end + 1 : end + 32;
+                end = std::min<unsigned>(end, limit);  // the rest would be the next text's bytes
+                for (unsigned k = a; k < end; ++k) out.tail.push_back(rom.read(bank, static_cast<u16>(k)));
+                return true;
+            }
+            out.lines.push_back({rom.read16(bank, static_cast<u16>(a + 1)), {}});
+            a = static_cast<u16>(a + 3);
+            continue;
+        }
+        if (b == 0xFD || out.lines.empty()) return false;
+        out.lines.back().chars.push_back(b);
+        ++a;
+    }
+    return false;
+}
+
+// Texts behind a pointer table (entries first..first+count-1), in ROM order; `of` gets entry -> text.
+bool readPool(const Rom& rom, int bank, u16 lo, u16 hi, int first, int count, u16 pool, u16 poolEnd, Attr mode,
+              std::vector<TextBlock>& blocks, std::vector<int>& of) {
+    std::vector<u16> addrs;
+    for (int i = 0; i < count; ++i) {
+        const u16 a = pointer(rom, bank, lo, hi, first + i);
+        if (a < pool || a >= poolEnd) return false;
+        addrs.push_back(a);
+    }
+    std::vector<u16> sorted = addrs;
+    std::sort(sorted.begin(), sorted.end());
+    sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
+    blocks.assign(sorted.size(), {});
+    for (std::size_t k = 0; k < sorted.size(); ++k)
+        if (!parseStream(rom, bank, sorted[k], k + 1 < sorted.size() ? sorted[k + 1] : poolEnd, mode, blocks[k])) return false;
+    of.clear();
+    for (u16 a : addrs) of.push_back(static_cast<int>(std::lower_bound(sorted.begin(), sorted.end(), a) - sorted.begin()));
+    return true;
+}
+
+bool readFixed(const Rom& rom, int bank, u16 a, u16 end, TextBlock& out) {
+    return parseStream(rom, bank, a, end, Attr::Cutscene, out) && out.tail == std::vector<u8>{0xFF};
+}
+
+// Writes `blocks` one after another into [pool, poolEnd) (at its end when `alignEnd`), the rest $FF.
+// Returns each block's address, or nothing when they do not fit.
+std::optional<std::vector<u16>> packPool(Rom& rom, int bank, u16 pool, u16 poolEnd, const std::vector<const TextBlock*>& blocks,
+                                         bool alignEnd) {
+    std::vector<u8> blob;
+    std::vector<u16> at;
+    for (const TextBlock* b : blocks) {
+        at.push_back(static_cast<u16>(blob.size()));
+        const auto e = b->encode();
+        blob.insert(blob.end(), e.begin(), e.end());
+    }
+    const std::size_t cap = poolEnd - pool;
+    if (blob.size() > cap) return std::nullopt;
+    const std::size_t start = alignEnd ? cap - blob.size() : 0;
+    for (std::size_t i = 0; i < cap; ++i)
+        rom.write(bank, static_cast<u16>(pool + i), i >= start && i - start < blob.size() ? blob[i - start] : 0xFF);
+    for (auto& a : at) a = static_cast<u16>(pool + start + a);
+    return at;
+}
+
+void writePointers(Rom& rom, int bank, u16 lo, u16 hi, int first, const std::vector<u16>& addrOfEntry) {
+    for (std::size_t i = 0; i < addrOfEntry.size(); ++i) {
+        rom.write(bank, static_cast<u16>(lo + first + static_cast<int>(i)), static_cast<u8>(addrOfEntry[i] & 0xFF));
+        rom.write(bank, static_cast<u16>(hi + first + static_cast<int>(i)), static_cast<u8>(addrOfEntry[i] >> 8));
+    }
+}
+
+bool writeFixed(Rom& rom, int bank, u16 a, u16 end, const TextBlock& b) {
+    const auto e = b.encode();
+    if (e.size() > static_cast<std::size_t>(end - a)) return false;
+    for (u16 k = a; k < end; ++k) rom.write(bank, k, k - a < static_cast<int>(e.size()) ? e[static_cast<std::size_t>(k - a)] : 0xFF);
+    return true;
+}
+
+std::vector<u8> encodeCredits(const std::vector<std::vector<u8>>& lines) {
+    std::vector<u8> out;
+    for (const auto& l : lines) {
+        if (l.empty()) {
+            out.push_back(0xFE);
+            continue;
+        }
+        for (int i = 0; i < kCreditsLineWidth; ++i) out.push_back(i < static_cast<int>(l.size()) ? l[static_cast<std::size_t>(i)] : 0x00);
+    }
+    out.push_back(0xFF);
+    return out;
+}
+
+int blockBytes(const std::vector<TextBlock>& v) {
+    int n = 0;
+    for (const auto& b : v) n += static_cast<int>(b.bytes());
+    return n;
+}
+
+}  // namespace
+
+std::size_t TextBlock::bytes() const {
+    std::size_t n = tail.empty() ? 1 : tail.size();
+    for (const auto& l : lines) n += 3 + l.chars.size();
+    return n;
+}
+
+std::vector<u8> TextBlock::encode() const {
+    std::vector<u8> out;
+    for (const auto& l : lines) {
+        out.push_back(0xFE);
+        out.push_back(static_cast<u8>(l.ppu & 0xFF));
+        out.push_back(static_cast<u8>(l.ppu >> 8));
+        out.insert(out.end(), l.chars.begin(), l.chars.end());
+    }
+    if (tail.empty()) out.push_back(0xFF);
+    else out.insert(out.end(), tail.begin(), tail.end());
+    return out;
+}
+
+bool TextBlock::attributes(std::array<u8, 64>& out) const {
+    if (tail.size() < 5 || tail[0] != 0xFE || tail[3] != 0xFD) return false;
+    const int at = (tail[1] | (tail[2] << 8)) - 0x23C0;
+    if (at < 0 || at >= 64) return false;
+    out.fill(0);
+    std::vector<u8> v(tail.begin() + 4, tail.end());
+    if (v.size() == 33 && v.back() == 0xFF) {  // sub_870F: $FF = the other 32 bytes are $55
+        v.pop_back();
+        v.insert(v.end(), 32, 0x55);
+    }
+    for (std::size_t i = 0; i < v.size() && at + static_cast<int>(i) < 64; ++i) out[static_cast<std::size_t>(at) + i] = v[i];
+    return true;
+}
+
+std::vector<TextSpace> textSpace(const GameTexts& t) {
+    std::vector<TextSpace> out;
+    out.push_back({"Cut-scenes", blockBytes({t.cutscene.begin(), t.cutscene.end()}), kCutPoolEnd - kCutPool});
+    out.push_back({"Title credits", blockBytes({t.title.begin(), t.title.end()}), kTitlePoolEnd - kTitlePool});
+    out.push_back({"Game over", static_cast<int>(t.gameOver.bytes()), kGameOverEnd - kGameOver});
+    out.push_back({"Continue", static_cast<int>(t.continues.bytes()), kContinueEnd - kContinue});
+    out.push_back({"Staff message", static_cast<int>(t.staffMessage.bytes()), kStaffEnd - kStaff});
+    out.push_back({"Big picture texts", blockBytes(t.bigText), kBigPoolEnd - kBigPool});
+    out.push_back({"Ending credits", static_cast<int>(encodeCredits(t.credits).size()), kCreditsEnd - kCredits});
+    out.push_back({"The end screen", static_cast<int>(t.endScreen.bytes()), kEndScreenEnd - kEndScreen});
+    return out;
+}
+
+GameTexts readTexts(const Rom& rom) {
+    GameTexts t;
+    if (rom.bytes().size() < Rom::kHeaderSize + 4 * Rom::kBankSize || !codeLooksOriginal(rom)) return t;
+    std::vector<TextBlock> blocks;
+    std::vector<int> of;
+
+    // Cut-scenes: one text each.
+    if (!readPool(rom, kBank1, kCutTextLo, kCutTextHi, 1, kCutsceneTexts, kCutPool, kCutPoolEnd, Attr::Cutscene, blocks, of) ||
+        blocks.size() != kCutsceneTexts)
+        return {};
+    for (int i = 0; i < kCutsceneTexts; ++i) {
+        t.cutscene[static_cast<std::size_t>(i)] = blocks[static_cast<std::size_t>(of[static_cast<std::size_t>(i)])];
+        t.cutsceneOrder[static_cast<std::size_t>(of[static_cast<std::size_t>(i)])] = i;
+    }
+    for (int i = 0; i < kCutsceneTexts; ++i) {
+        const u16 a = pointer(rom, kBank1, kCutPalLo, kCutPalHi, i + 1);
+        auto it = std::find(t.cutscenePalAddr.begin(), t.cutscenePalAddr.end(), a);
+        if (it == t.cutscenePalAddr.end()) {
+            std::array<u8, 32> p{};
+            for (int k = 0; k < 32; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank1, static_cast<u16>(a + k));
+            t.cutscenePalAddr.push_back(a);
+            t.cutscenePals.push_back(p);
+            it = t.cutscenePalAddr.end() - 1;
+        }
+        t.cutscenePalOf[static_cast<std::size_t>(i)] = static_cast<int>(it - t.cutscenePalAddr.begin());
+    }
+
+    // Title credits: entries 0 and 1 are page 2, entry 2 page 1 (entry 3 points at code).
+    if (!readPool(rom, kBank2, kTitleLo, kTitleHi, 0, 3, kTitlePool, kTitlePoolEnd, Attr::Bytes64, blocks, of) || blocks.size() != 2 ||
+        of[0] != of[1] || of[1] == of[2])
+        return {};
+    t.title[0] = blocks[static_cast<std::size_t>(of[2])];
+    t.title[1] = blocks[static_cast<std::size_t>(of[1])];
+    for (int i = 0; i < 16; ++i) t.titlePal[static_cast<std::size_t>(i)] = rom.read(kBank0, static_cast<u16>(kTitlePal + i));
+
+    if (!readFixed(rom, kBank2, kGameOver, kGameOverEnd, t.gameOver) || !readFixed(rom, kBank2, kContinue, kContinueEnd, t.continues) ||
+        !readFixed(rom, kBank2, kStaff, kStaffEnd, t.staffMessage) || !readFixed(rom, kBank1, kEndScreen, kEndScreenEnd, t.endScreen))
+        return {};
+
+    // Ending credits.
+    for (u16 a = kCredits;;) {
+        if (a >= kCreditsEnd) return {};
+        const u8 b = rom.read(kBank1, a);
+        if (b == 0xFF) break;
+        if (b == 0xFE) {
+            t.credits.emplace_back();
+            ++a;
+            continue;
+        }
+        if (a + kCreditsLineWidth > kCreditsEnd) return {};
+        std::vector<u8> l;
+        for (int i = 0; i < kCreditsLineWidth; ++i) l.push_back(rom.read(kBank1, static_cast<u16>(a + i)));
+        while (!l.empty() && l.back() == 0) l.pop_back();  // trailing spaces
+        if (l.empty()) l.push_back(0);                      // (a line of spaces is not a blank line)
+        t.credits.push_back(std::move(l));
+        a = static_cast<u16>(a + kCreditsLineWidth);
+    }
+    for (int i = 0; i < 16; ++i) t.endPal[static_cast<std::size_t>(i)] = rom.read(kBank0, static_cast<u16>(kEndPal + i));
+
+    // Big picture.
+    if (!readPool(rom, kBank2, kBigTextLo, kBigTextHi, 0, kBigPictureItems, kBigPool, kBigPoolEnd, Attr::Cutscene, blocks, of)) return {};
+    t.bigText = blocks;
+    for (int i = 0; i < kBigPictureItems; ++i) t.bigTextOf[static_cast<std::size_t>(i)] = of[static_cast<std::size_t>(i)];
+    for (const auto& b : t.bigText)
+        if (b.tail != std::vector<u8>{0xFF}) return {};
+    for (int i = 0; i < kBigPictureItems; ++i) {
+        const u16 a = pointer(rom, kBank2, kBigPalLo, kBigPalHi, i);
+        if (a < 0x8000 || a > 0xFFFF - 41) return {};
+        auto it = std::find(t.bigPalAddr.begin(), t.bigPalAddr.end(), a);
+        if (it == t.bigPalAddr.end()) {
+            std::array<u8, 41> p{};
+            for (int k = 0; k < 41; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank2, static_cast<u16>(a + k));
+            t.bigPalAddr.push_back(a);
+            t.bigPals.push_back(p);
+            it = t.bigPalAddr.end() - 1;
+        }
+        t.bigPalOf[static_cast<std::size_t>(i)] = static_cast<int>(it - t.bigPalAddr.begin());
+    }
+
+    for (int i = 0; i < kHiddenMessageSize; ++i) t.hidden[static_cast<std::size_t>(i)] = rom.read(kBank2, static_cast<u16>(kHidden + i));
+    t.loaded = true;
+    return t;
+}
+
+bool textsConsistent(const GameTexts& t) {
+    auto inRange = [](const auto& of, std::size_t n) {
+        return std::all_of(of.begin(), of.end(), [&](int i) { return i >= 0 && static_cast<std::size_t>(i) < n; });
+    };
+    std::array<int, kCutsceneTexts> order = t.cutsceneOrder;
+    std::sort(order.begin(), order.end());
+    for (int i = 0; i < kCutsceneTexts; ++i)
+        if (order[static_cast<std::size_t>(i)] != i) return false;
+    return t.cutscenePals.size() == t.cutscenePalAddr.size() && t.bigPals.size() == t.bigPalAddr.size() &&
+           inRange(t.cutscenePalOf, t.cutscenePals.size()) && inRange(t.bigTextOf, t.bigText.size()) && inRange(t.bigPalOf, t.bigPals.size());
+}
+
+bool writeTexts(Rom& rom, const GameTexts& t, std::string* error) {
+    if (!t.loaded) return true;
+    if (!textsConsistent(t)) {
+        if (error) *error = "the text tables are inconsistent";
+        return false;
+    }
+    for (const auto& s : textSpace(t))
+        if (s.used > s.capacity) {
+            if (error) *error = std::string(s.what) + " need " + std::to_string(s.used) + " bytes but only " + std::to_string(s.capacity) + " are available";
+            return false;
+        }
+    Rom out = rom;
+    {
+        std::vector<const TextBlock*> v;
+        for (int i : t.cutsceneOrder) v.push_back(&t.cutscene[static_cast<std::size_t>(i)]);
+        const auto at = packPool(out, kBank1, kCutPool, kCutPoolEnd, v, false);
+        if (!at) return false;
+        std::vector<u16> ptrs(kCutsceneTexts);
+        for (std::size_t k = 0; k < v.size(); ++k) ptrs[static_cast<std::size_t>(t.cutsceneOrder[k])] = (*at)[k];
+        writePointers(out, kBank1, kCutTextLo, kCutTextHi, 1, ptrs);
+    }
+    for (std::size_t i = 0; i < t.cutscenePals.size(); ++i)
+        for (int k = 0; k < 32; ++k) out.write(kBank1, static_cast<u16>(t.cutscenePalAddr[i] + k), t.cutscenePals[i][static_cast<std::size_t>(k)]);
+    {
+        // Page 2 then page 1, at the end of the space: page 2's attribute table runs on into page 1 and
+        // page 1's into the code after it, as in the original.
+        const auto at = packPool(out, kBank2, kTitlePool, kTitlePoolEnd, {&t.title[1], &t.title[0]}, true);
+        if (!at) return false;
+        writePointers(out, kBank2, kTitleLo, kTitleHi, 0, {(*at)[0], (*at)[0], (*at)[1]});
+    }
+    for (int i = 0; i < 16; ++i) out.write(kBank0, static_cast<u16>(kTitlePal + i), t.titlePal[static_cast<std::size_t>(i)]);
+    if (!writeFixed(out, kBank2, kGameOver, kGameOverEnd, t.gameOver) || !writeFixed(out, kBank2, kContinue, kContinueEnd, t.continues) ||
+        !writeFixed(out, kBank2, kStaff, kStaffEnd, t.staffMessage) || !writeFixed(out, kBank1, kEndScreen, kEndScreenEnd, t.endScreen))
+        return false;
+    {
+        const auto c = encodeCredits(t.credits);
+        for (u16 a = kCredits; a < kCreditsEnd; ++a)
+            out.write(kBank1, a, a - kCredits < static_cast<int>(c.size()) ? c[static_cast<std::size_t>(a - kCredits)] : 0xFF);
+    }
+    for (int i = 0; i < 16; ++i) out.write(kBank0, static_cast<u16>(kEndPal + i), t.endPal[static_cast<std::size_t>(i)]);
+    {
+        std::vector<const TextBlock*> v;
+        for (const auto& b : t.bigText) v.push_back(&b);
+        const auto at = packPool(out, kBank2, kBigPool, kBigPoolEnd, v, false);
+        if (!at) return false;
+        std::vector<u16> ptrs;
+        for (int i : t.bigTextOf) ptrs.push_back((*at)[static_cast<std::size_t>(i)]);
+        writePointers(out, kBank2, kBigTextLo, kBigTextHi, 0, ptrs);
+    }
+    for (std::size_t i = 0; i < t.bigPals.size(); ++i)
+        for (int k = 0; k < 41; ++k) out.write(kBank2, static_cast<u16>(t.bigPalAddr[i] + k), t.bigPals[i][static_cast<std::size_t>(k)]);
+    for (int i = 0; i < kHiddenMessageSize; ++i) out.write(kBank2, static_cast<u16>(kHidden + i), t.hidden[static_cast<std::size_t>(i)]);
+    rom = std::move(out);
+    return true;
+}
+
+// --- Characters -----------------------------------------------------------------------------------
+
+namespace {
+const char* charOf(u8 v) {
+    static const char* const kDigits[] = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
+    static char letters[52][2];
+    static bool init = false;
+    if (!init) {
+        for (int i = 0; i < 26; ++i) letters[i][0] = static_cast<char>('a' + i), letters[26 + i][0] = static_cast<char>('A' + i);
+        init = true;
+    }
+    if (v == 0x00) return " ";
+    if (v <= 0x0A) return kDigits[v - 1];
+    if (v <= 0x24) return letters[v - 0x0B];
+    if (v <= 0x3E) return letters[26 + v - 0x25];
+    switch (v) {
+        case 0x3F: return "\xC2\xA9";  // ©
+        case 0x40: return ".";
+        case 0x41: return "!";
+        case 0x44: return "?";
+        case 0x45: return ",";
+        default: return nullptr;
+    }
+}
+u8 quoteAt(const std::vector<u8>& before) { return before.empty() || before.back() == 0x00 ? 0x42 : 0x43; }
+}  // namespace
+
+std::string decodeText(const std::vector<u8>& chars) {
+    std::string s;
+    std::vector<u8> before;
+    for (u8 v : chars) {
+        char buf[8];
+        if ((v == 0x42 || v == 0x43) && quoteAt(before) == v) s += '"';
+        else if (const char* c = charOf(v); c && v != 0x42 && v != 0x43) s += c;
+        else {
+            std::snprintf(buf, sizeof buf, "[%02X]", v);
+            s += buf;
+        }
+        before.push_back(v);
+    }
+    return s;
+}
+
+std::optional<std::vector<u8>> encodeText(const std::string& text, std::string* bad) {
+    std::vector<u8> out;
+    auto hex = [](char c) { return c >= '0' && c <= '9' ? c - '0' : c >= 'A' && c <= 'F' ? c - 'A' + 10 : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; };
+    for (std::size_t i = 0; i < text.size();) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c == '[') {
+            if (i + 3 < text.size() + 0 && hex(text[i + 1]) >= 0 && hex(text[i + 2]) >= 0 && text[i + 3] == ']') {
+                const int v = hex(text[i + 1]) * 16 + hex(text[i + 2]);
+                if (v < 0xFD) {
+                    out.push_back(static_cast<u8>(v));
+                    i += 4;
+                    continue;
+                }
+            }
+            if (bad) *bad = "[ (write a character code as [XX], $00-$FC)";
+            return std::nullopt;
+        }
+        if (c == '"') {
+            out.push_back(quoteAt(out));
+            ++i;
+            continue;
+        }
+        if (c == 0xC2 && i + 1 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0xA9) {
+            out.push_back(0x3F);
+            i += 2;
+            continue;
+        }
+        if (c == 0xE2 && i + 2 < text.size() && static_cast<unsigned char>(text[i + 1]) == 0x80 &&
+            (static_cast<unsigned char>(text[i + 2]) == 0x9C || static_cast<unsigned char>(text[i + 2]) == 0x9D)) {
+            out.push_back(static_cast<unsigned char>(text[i + 2]) == 0x9C ? 0x42 : 0x43);
+            i += 3;
+            continue;
+        }
+        int v = -1;
+        if (c == ' ') v = 0x00;
+        else if (c >= '0' && c <= '9') v = 0x01 + (c - '0');
+        else if (c >= 'a' && c <= 'z') v = 0x0B + (c - 'a');
+        else if (c >= 'A' && c <= 'Z') v = 0x25 + (c - 'A');
+        else if (c == '.') v = 0x40;
+        else if (c == '!') v = 0x41;
+        else if (c == '?') v = 0x44;
+        else if (c == ',') v = 0x45;
+        if (v < 0) {
+            if (bad) {
+                std::size_t n = 1;
+                if (c >= 0xC0) n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2;
+                *bad = text.substr(i, n);
+            }
+            return std::nullopt;
+        }
+        out.push_back(static_cast<u8>(v));
+        ++i;
+    }
+    return out;
+}
+
+bool textCharAllowed(unsigned c) {
+    if (c >= 'a' && c <= 'z') return true;
+    if (c >= 'A' && c <= 'Z') return true;
+    if (c >= '0' && c <= '9') return true;
+    switch (c) {
+        case ' ': case '.': case '!': case '?': case ',': case '"': case '[': case ']': case 0xA9: case 0x201C: case 0x201D: return true;
+        default: return false;
+    }
+}
+
+bool textGlyph(const Rom& rom, int v, bool endScreen, std::array<u8, 64>& px) {
+    std::size_t at;
+    if (v >= 0 && v < (kFontEnd - kFont) / 16) at = rom.offset(kBank2, static_cast<u16>(kFont + v * 16));
+    else if (endScreen && v >= 0x48 && v <= 0x5E) at = rom.offset(kBank1, static_cast<u16>(kEndFont + (v - 0x48) * 16));
+    else return false;
+    const auto& b = rom.bytes();
+    if (at + 16 > b.size()) return false;
+    for (int y = 0; y < 8; ++y)
+        for (int x = 0; x < 8; ++x) {
+            const int bit = 7 - x;
+            px[static_cast<std::size_t>(y * 8 + x)] =
+                static_cast<u8>(((b[at + static_cast<std::size_t>(y)] >> bit) & 1) | (((b[at + 8 + static_cast<std::size_t>(y)] >> bit) & 1) << 1));
+        }
+    return true;
+}
+
+}  // namespace sol

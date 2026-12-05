@@ -1,0 +1,62 @@
+#pragma once
+// Small game-code patches the editor can apply to the ROM. Each patch lists every byte it
+// changes together with the original bytes, so the editor can tell whether a ROM is
+// unpatched, patched, or something else (a modified disassembly) before touching it.
+// Every patch must also be documented in _misc/GAME_CODE_CHANGES.md (bytes, code, reason).
+#include <string>
+#include <vector>
+
+#include "core/rom.hpp"
+
+namespace sol {
+
+struct PatchEdit {
+    int bank;
+    u16 addr;
+    std::vector<u8> original;
+    std::vector<u8> patched;
+};
+
+struct CodePatch {
+    const char* id;
+    const char* title;
+    const char* description;
+    std::vector<PatchEdit> edits;
+};
+
+enum class PatchState { NotApplied, Applied, Conflict };
+
+PatchState patchState(const Rom& rom, const CodePatch& patch);
+bool applyPatch(Rom& rom, const CodePatch& patch, std::string* error);
+// Puts the original bytes back (only when the patch is applied as a whole).
+bool revertPatch(Rom& rom, const CodePatch& patch);
+
+// "Stable tiles for key-locked exits".
+//
+// A visible SE/SW exit makes the room loader allocate 4 CHR tiles for its threshold graphics
+// (sub_AA64), after the normal blocks and before the special blocks. When a key/detonator
+// keeps that exit hidden, those 4 tiles are not allocated, so every special block's tiles
+// land 4 numbers lower than the numbers stored in the room data and show up as garbage
+// (room $B2's teleporter in the original game). The patch marks a hidden front exit with
+// $FE (instead of $FF) and lets the exit-graphics step advance the tile counter by 4 without
+// drawing anything, so special-block tile numbers are identical in both states. Rooms look
+// and behave exactly as before; only the tile numbering of the hidden state changes.
+const CodePatch& keyExitTilePatch();
+
+// "Special block check after the screen is back on".
+//
+// Below the room, the main loop turns rendering off at the sprite 0 hit ($8922), then runs the
+// special block check for Shadax and its effect (sub_9482: escalator push, spikes, ...) and the
+// death / teleport step (sub_9694), and only then turns rendering back on ($8959-$8969). With
+// Shadax on an escalator late in the special block list that takes too long: rendering comes
+// back on in the next frame, the room shakes and sprites break up
+// (_misc/documentation/special block limits.txt). The patch turns rendering back on first and
+// runs the same code afterwards, while the game waits for the next frame anyway (bank 0
+// $8931-$8969: the same 57 bytes reordered). The bonus/detonator flag write in the same bytes uses
+// $2007 and stays before rendering is turned on.
+const CodePatch& specialTimingPatch();
+// The first version (2026-11-30): it also moved the bonus/detonator flag write after rendering is
+// on, which breaks detonators on a real PPU. Only used to recognise and upgrade ROMs saved with it.
+const CodePatch& specialTimingPatchV1();
+
+}  // namespace sol

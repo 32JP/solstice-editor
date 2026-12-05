@@ -1,0 +1,229 @@
+# Solstice level editor
+
+WYSIWYG room editor for *Solstice – The Quest for the Staff of Demnos* (NES). Plan: `../_misc/editor_research/PLAN.md`.
+
+## Build (Windows, MSYS2 MinGW64)
+
+```bash
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2 mingw-w64-x86_64-nlohmann-json
+export PATH=/c/msys64/mingw64/bin:$PATH
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Linux/macOS: install a C++17 compiler, CMake, Ninja, SDL2 and nlohmann-json from the package manager and use the same commands.
+
+On MinGW the executables are linked statically (runtime + SDL2), so they run from Explorer without MSYS2 on PATH;
+set `-DSOLSTICE_STATIC_RUNTIME=OFF` to link dynamically instead. The first configure downloads Dear ImGui 1.91.8 from GitHub. Configure with `-DSOLSTICE_BUILD_EDITOR=OFF` to build only the command-line tools.
+
+## soledit (editor)
+
+```
+soledit [rom.nes] [--room XX] [--zoom N] [--grid] [--outlines] [--select N] [--select-all] [--resize XX] [--screenshot out.png]
+```
+
+Without a path it looks for `_solstice.nes` next to the executable and up to two folders above it.
+Every change is re-rendered through the game's own code, so the canvas shows exactly what the game will show.
+
+| Keys | Action |
+|---|---|
+| V / C | Select blocks / Select objects (only one kind can be selected at a time) |
+| B / N / J | Add block / Add special block / Add object (Esc or right-click returns to selecting) |
+| R (climber selected) | Edit route mode: drag the numbered turning points; R or Esc when done |
+| Click, drag | Select, then drag across the floor at the same height |
+| Drag on empty space | Select everything inside the box; Ctrl/Shift+click adds or removes one item |
+| Arrows | Move selection (Right/Left = X, Down/Up = Y; objects move half a block); Shift+Up/Down or mouse wheel = Z |
+| Del, Ctrl+D or middle-click, `[` `]` or Ctrl+wheel | Delete, duplicate, draw order (blocks) / object slot order (`[` `]` are read as typed characters, so AltGr layouts work) |
+| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+S / Ctrl+Shift+S | Save ROM / Save ROM as (default name `<rom>_edited.nes`) |
+| Ctrl+C / Ctrl+V (nothing selected) | Copy room / paste room over the current one |
+| PgUp/PgDn, Alt+Left/Right | Previous/next room, history |
+| H, I, G, O, M, 1-4 | Sprites on/off, object indicators, floor grid, outline all blocks, world map, zoom |
+
+Several blocks or objects can be selected at once: they move, duplicate and delete together. Blocks and objects
+can only be placed and moved inside the room's floor unless "Allow blocks and objects outside the room" (Room tab,
+under Size) is ticked. Objects cannot be moved or added inside a block or special block, nor blocks inside an object:
+the edit is refused and the status bar names both (an object halfway between two blocks touches both; blocks above
+Z 6 have no collision and do not count; overlaps already in a room, like one in the original room $0E, are left alone).
+"Duplicate on top" puts the copy directly on the duplicated block when there is room there, even if a higher block
+stands on the same place (a block at Z 0 with another at Z 4 is copied to Z 1); otherwise the next free place above,
+and never into an object. Making a room smaller asks what to do when blocks, objects or exits would end up outside:
+remove them (exits move to "along" 0), resize anyway, or cancel. Shadax is only drawn in the starting room $00, at
+X 8, Y 8 where a new game starts him (with no entry side, so exits added there do not move him).
+Heights are limited to what works in the game: blocks Z 6 (at 6 only their sides and bottom), special blocks Z 5, exits
+Z 6; exits also stay inside the wall. Wall pattern and secondary floor bits are shown for the room's size, with the
+floor's edge bits greyed out (the game cannot draw them); "Show all rows and bits" shows everything (on by itself for
+the original room $E5, whose stray bits are left alone). Click a bit box and drag over others to give them the same
+value. "Copy from" (under NE graphics) has a button for each exit: it copies the NW and NE wall graphics and the
+primary and secondary floor graphics of the room that exit leads to (the floors' "active" bits stay as they are).
+In the object lists, hats, potions, staff pieces, keys, detonators and the magic boots that are already placed in a
+room are grey; hovering one shows the room(s). The selected colour in the NES colour picker has a white outline.
+
+Block tile numbers are generated automatically: whenever a room is edited (and before saving), the editor lets the
+game build the room and records the tile numbers it produces, exactly as the original developers did. Special blocks
+are always handled this way unless "Lock tile numbers" is ticked; manual normal blocks use it for tiles set to 0
+("Pick tiles automatically"). If a room needs more than the 127 block tiles the game has, the Checks panel says so.
+View > Key-locked exits open (default on) draws exits that keys/detonators reveal as open.
+
+The status bar shows how many of the game's 127 block tiles the room uses. If a room needs more, the editor converts
+automatic blocks to shared tiles (one at a time, as long as the room data has space) and reports what it did.
+If special blocks would be garbled while a key-locked SE/SW exit is still closed (as in the original room $B2), the
+editor applies the game fix "Stable tiles for key-locked exits" (Edit > Game fixes); it is written to bank 0 on save.
+Every change to the game's code is listed in `../_misc/GAME_CODE_CHANGES.md`.
+
+Manual block tile numbers are checked against what the game builds whenever a room is opened or edited: numbers that
+show wrong graphics (e.g. the cut-off spike tips in the original room $0E, or numbering shifted by an edit) are
+corrected as one undoable step, unless the correction would need more than 127 block tiles (then it is reported).
+Tools > Fix block tile glitches in all rooms runs the same checks over the whole game.
+
+Objects: the ID list only offers objects that work (see `tools/gen_object_names.py`: defined in `bank_val.inc`, or
+commented out but marked "unused"). Indicators (View > Object indicators, I) show the room-data direction of objects that
+use it (not items, blocks, crystal balls or spike balls) and their behaviour: `?` random, `!` chases, arrows for back-and-forth movers and platforms, turning direction for $01/$02, the
+waypoint route of wall climbers, the Z range of spike balls and moving blocks, a down arrow for blocks that sink, and
+labels for staff pieces, keys, detonators, credits, hats and potions. Credit checkpoints (bank 0 `tbl_9674`) follow
+the credits automatically and each credit can be placed only once; placing a second copy of a hat, potion, staff
+piece or the magic boots shows a warning that can be switched off (settings are stored in the user's SDL preferences folder).
+Objects above the floor or a block get a shadow on the surface below them (View > Object shadows). Objects the game
+hides when the room is entered (until key $D1, a detonator or the five staff pieces) are drawn half transparent
+(View > Hidden objects). How the objects work is documented in `../_misc/editor_research/OBJECTS.md`.
+
+Wall climbers ($1C-$23, $38-$41) follow a fixed route; each climber's route is drawn in its own colour,
+at the height the climber really walks: it climbs straight up blocks in its way and falls off block edges
+(the same rules as the game; checked against the game by the `climbers_match_game` test).
+Select a climber and press Edit route (R) to drag its numbered turning points (only in that mode, so moving
+objects never changes a route); the Objects tab lists the entries (direction, X/Y to turn at, $FF = back to
+entry 1) and which other rooms use the same route. All routes share 120 bytes, which the original fills, so
+remove entries (marked "not reached" where unused) before adding new ones.
+
+Keys, detonators and staff pieces: the Room tab's "Hidden exits" and the Objects tab's "Hidden objects"
+set which exits/objects they hide or reveal (6 and 5 staff pieces checks, one room each, confirmed with a
+pop-up when moved; key $D1-$D4 and detonator rules, 11 exit and 9 object entries for the whole game).
+"All exit rules..." / "All object rules..." open a list of every room's rules to edit or remove.
+The game ignores a room's exit rules while it has the 6 staff pieces check, and its object rules while it
+has the 5 staff pieces check, so a check can't be given to a room that has such rules (and vice versa).
+Those exits and objects are drawn half transparent and their tooltips say what changes them. Triggered
+detonators ($2A/$2C/$2E) are not drawn: they are added, moved and removed together with their detonator.
+
+Special blocks: blocks that disappear or appear when touched are drawn half transparent (View > Disappearing/appearing
+blocks), marked with a red X (disappearing) or a green ! (appearing) on the top block of each stack. Escalators show
+an arrow for the direction they push Shadax, and teleporters (Shadax is drawn on them) are labelled only when they
+have no destination or are one-way. Their destination is also listed in
+the Room tab's Exits (from the teleporter table, bank 0 `tbl_9564`: pairs of rooms that send you to each other).
+"Teleporter table..." (Room tab, below the teleporter) lists the 3 pairs, removes them and links the room's teleporter
+with that of another room. The arrival points follow the teleporter blocks. Removing a room's teleporter asks whether its
+pair stays: the other room's teleporter is then one-way (labelled "one-way"). Shadax is drawn where he arrives; in the
+room a one-way teleporter leads to he can be moved and deleted (removes the pair) like an object (C, or Objects tab).
+Blocks and objects cannot be put inside him: he is 3 levels tall and the edit is refused. One teleporter per room and 6 in all: the game sends every teleporter of a room to the same place
+(`tests/teleporter_test.cpp` plays this in the emulator; results in `../_misc/documentation/teleporters.txt`).
+
+Special block limits (the Special tab shows them above the list): at most 7 disappearing and 8 appearing blocks, and
+at most 256 bytes of special block data up to the last block's type byte (16 bytes per block, 40 per disappearing
+block: at most 16 blocks, fewer with disappearing ones, and more fit when the disappearing blocks are last). The
+game's per-frame check never finds blocks past that, so they act as plain solid blocks. Adding, duplicating or
+changing the type of a special block that would break this is refused (greyed-out types show why), and rooms that
+already break it get an error in the room checks. Details in `../_misc/documentation/special block limits.txt`
+(`tests/special_limits_test.cpp` checks them in the emulator).
+"Object priority" (type bit 6, `$40`; `[+$40]` in the list) draws objects over the special block, as the original rooms
+$50, $B1 and $C8 use it to avoid objects glitching behind escalators and spikes. It is only allowed on escalators, large
+spikes and teleporters: the game does not recognise disappearing or appearing blocks with it (changing such a block's
+type clears the bit, and the room checks report it). Disappearing blocks have their own "object priority after touching":
+on, the 12 sprite priority bytes of the tiles left after the block disappears are kept at `$00` (objects always drawn
+over them); off, the editor lets the game fill in the depth of what is behind the block, as in the original rooms.
+Escalators and spikes late in the list can make the room shake and the game slow down while Shadax stands on them:
+the game checks the blocks in list order with the screen switched off below the room, and runs out of time when the
+block he stands on is far down the list. "Escalators and spikes first" (Special tab) reorders the list, "Test in the
+emulator" plays the room with Shadax on each escalator and spike and shows the ones that shake, and a (!) marks an
+escalator or spike with 10 or more blocks before it. The optional game fix Edit > Game fixes > "Special block check after
+the screen is back on" removes the problem (the game turns the screen back on before the check; it can be turned off
+again, and is listed in `../_misc/GAME_CODE_CHANGES.md` #2). A ROM saved with its first version (2026-11-30, which
+broke detonators on real hardware) gets the fixed version when it is opened; save to write it.
+The markers follow View > Object indicators (I).
+
+Tools > Gameplay demos... lists the title screen's demos (played in the order 6, 1, 2, 3, 4, 5; 7 is never played):
+the room and the exit Shadax enters by, the input commands in words, and Play to watch one in the editor's emulator
+(at 0.5x, 1x or 2x speed).
+All demos share 210 bytes of input; a demo set to "repeat demo N" (Input column) needs none of its own.
+"Import FCEUX movie (.fm2)..." makes a demo from an input movie recorded from a savestate made as Shadax enters the
+room (room, exit and timing are read from the savestate; they can be changed). The editor plays the movie in its
+emulator the way the demo would start, turns what the game got each game tick into commands, and plays those to check
+that Shadax (and the room's objects) take exactly the same path. Held A/B are cut down to the ticks the game reacts to
+(a jump starting, B being pressed) and walking into walls is left out, wherever the demo still plays the same; this
+often halves the input (`core/fm2.*`, `core/demos.*`, `render/demo_runner.*`, `tests/demo_test.cpp`;
+the demo player's rules are in `../_misc/documentation/gameplay demos.txt`).
+
+Starting the editor without a ROM argument reopens the ROM used last time; the first time it shows File > Open ROM.
+Open ROM and the .fm2 import list the matching files found in the editor's folder and next to the open ROM (with
+subfolders; double-click opens one). The Room tab's palette has "Copy from a room...", "Presets" (built-in ones and your
+own; right-click one of yours to delete it) and "Save current room's palette as...". Emulator > Run in emulator (F5)
+writes the ROM with the current edits, saved or not, to the settings folder (`run/`, under the ROM's own file name) and
+starts the emulator chosen with Emulator > Choose emulator... on it. Settings, presets and the last ROM are kept in the
+user's SDL preferences folder (`%APPDATA%/Solstice/Solstice Editor/settings.json` on Windows).
+
+Tools > Edit text... edits the game's text and its palettes in tabs: cut-scenes (in the order the game shows them),
+game over and continue, the "all staff pieces collected" message, the big picture item texts, the title screen
+credits, the ending credits and "The end" screen, and the developers' hidden message. Each text is a list of lines
+(row, column, text); a preview draws them with the game's own font and colours. Letters, digits, space, `. ! ? ,`,
+`"` (opening or closing quote by position) and `©` can be typed; other tile numbers as `[XX]`. Each part has a fixed
+space that the original text fills completely, so a longer text needs a shorter one in the same part; edits that
+would not fit are refused (`core/texts.*`, `app/editor_text.cpp`, `tests/text_test.cpp`; formats in
+`../_misc/documentation/in-game text.txt`).
+
+Tools > Extras... has four tabs: starting and after-continue potions and lives; misc. palettes (Shadax, the pause
+menu, the intro & ending rooms); the "CSG Imagesoft Inc. presents" screen's tilemap (click to place tiles from the
+screen's own tile set, right click to pick one), the sprite drawn over it (X, Y and tile; Shift + drag moves it)
+and the two palettes; and the pause menu cheat (lives and potions it
+gives, and the B/Start sequence, up to 64 presses). `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
+addresses in `../_misc/documentation/extras.txt`.
+
+Rooms marked `*` in the list are modified; `~` means the room ID shares its data with another ID ("Make independent" splits it).
+File > Export/Import rooms (JSON) keeps your edits independent of the ROM, e.g. across rebuilds of the disassembly.
+
+File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
+the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first
+(Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the
+credit checkpoints are kept (those update when a credit is placed).
+
+World map (View > World map, M): the rooms connected to the current one through side exits, laid out like the in-game
+minimap and centred on the current room. The small map is resized by dragging its bottom-right corner. Click a room to open it, right-click for its hole/ceiling/teleporter destination (the T and arrow buttons do the same for the opened room), hold
+the middle button to pan, wheel to zoom; hovering shows the room ID and objects. Floors use the room's first palette
+colour, walls are lighter in rooms with a hole or ceiling exit, and exits hidden by keys, detonators or the 6 staff
+pieces are darker. As in the game a wall is half a block thick, so linked rooms are one block apart. Rooms that overlap,
+exits that do not meet and one-way exits are reported (red outlines and list on the map, Checks panel, status bar).
+Maximized and zoomed to 300% or more, the map also shows room IDs (plain text) and collectibles and detonators (boxed):
+S staff piece, K key, H hat, C credit, D detonator, MB magic boots, B/Y/P/G potions (numbered per colour in ID order).
+
+Editing mode (button on the maximized map; every change to rooms is one undo step):
+- Exits: hover highlights, drag moves both sides along the wall, right-click removes both sides.
+- Walls: right-click to link with the room next to it (grayed out with the reason when not possible).
+- Rooms: click selects (it does not open the room). Linked rooms slide along their exits, whose "along" follows; rooms
+  without links move freely and go back when dropped on another room. Shift+drag moves a room with everything linked to it.
+- Right-click a room: Resize (drag its walls; contents keep their place on the map, and it asks before removing what ends
+  up outside; wall patterns and climber routes are not moved), Remove all exits (hole/ceiling and those leading to it
+  too), Remove room (empty placeholder; its key/detonator/staff rules go too).
+- Right-click empty space: Add room, from placeholders and rooms without side exits.
+- Rooms not linked to the map are outlined orange and disappear from it when editing mode ends. Positions of such
+  rooms are not part of the ROM, so moving them is not an undo step.
+
+## soltool
+
+```
+soltool roundtrip <rom> [--compact]   decode + re-encode rooms and verify
+soltool jsontest  <rom>               ROM -> JSON -> ROM must be byte-identical
+soltool dump      <rom> <out.json>    write all rooms as JSON
+soltool oam       <rom> <room>        sprites (OAM) of a rendered room, and how many pixels hiding Shadax changes
+soltool stats     <rom>               space usage and data sanity checks
+soltool render    <rom> <id|all> <dir>  render rooms via the built-in emulator (PNGs + contact sheets)
+soltool edittest  <rom> <dir>         edit room 00 in memory and verify the render changes
+soltool solvetiles <rom> [--normals]  re-derive block tile numbers with the game and compare with the ROM
+```
+
+## Layout
+
+- `src/core` — ROM access, room model/codec, JSON, PNG writer
+- `src/emu` — headless NES (6502, PPU, mapper 7); copying `emu::Nes` is a save state
+- `src/render` — `RoomRenderer`: runs the game's own room loader to get pixel-exact room images
+- `src/app` — `soledit`: UI (`editor_app.cpp`, `editor_panels.cpp`), `Document` (undo/redo, rebuild, save), projection (`iso.cpp`)
+- `tests` — `document_test` (editing, saving, re-booting the saved ROM), `tile_solver_test` (automatic tile numbers),
+  `objects_test` (object catalog, sprite placement, credit checkpoints)
+- `tools/gen_object_names.py` — regenerates `src/core/object_names.inc` from `bank_val.inc`

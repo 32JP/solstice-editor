@@ -1,0 +1,22 @@
+#pragma once
+// Small ImGui widgets for NES data. All return true when the value was changed.
+#include "core/room.hpp"
+#include "imgui.h"
+
+namespace sol::ui {
+
+ImVec4 nesColor(u8 c);
+bool nesColorPicker(const char* id, u8& color);     // swatch; click opens a 64-colour grid
+bool hexByte(const char* label, u8& v, float width = 34);
+bool nibble(const char* label, u8& byte, bool high, int maxValue = 15, float width = 70);
+bool intField(const char* label, u8& v, int minValue, int maxValue, float width = 70);
+// Checkboxes for the first `count` bits (MSB first). Bits outside enabledMask are greyed out, shown
+// unchecked, and keep their value.
+bool bitRow(const char* id, u8& bits, int count = 8, u8 enabledMask = 0xFF);
+bool tileGrid(const char* id, BlockTiles& tiles);   // 4x3 hex fields
+template <typename F>
+bool namedCombo(const char* label, u8& v, int count, F nameOf, float width = 220, int disabled = -1);  // `disabled`: this value is greyed out
+
+}  // namespace sol::ui
+
+#include "app/widgets_impl.hpp"
