@@ -4,7 +4,7 @@
 //
 // init() boots the ROM without pressing anything until the title screen starts its first demo
 // (bank 0 $80B1: JSR sub_87E3) and keeps that machine state. A run patches the demo's room and exit
-// (and input) into its copy of the PRG and sets the demo number (ram_07A2).
+// (and input) into its copy of the PRG and sets the demo number (ram_07A2_demo_number).
 #include <string>
 #include <vector>
 

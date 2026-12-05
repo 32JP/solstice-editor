@@ -1,5 +1,5 @@
 #pragma once
-// Wall-climber waypoint routes (bank 3 tbl_E648_lo / tbl_E65A_hi, data at $E66C-$E6E3, used by the
+// Wall-climber waypoint routes (bank 3 tbl_E648_climber_route_lo / tbl_E65A_climber_route_hi, data at $E66C-$E6E3, used by the
 // climber handler ofs_out_0x01E602_1A). See _misc/editor_research/OBJECTS.md.
 //
 // A route is a list of one-byte entries ending with $FF:

@@ -14,7 +14,7 @@ constexpr int kBank0 = 0, kBank2 = 2;
 constexpr u16 kStartPotions = 0x8D1B, kContinuePotions = 0x814C, kStartLives = 0x8D46, kContinueLives = 0x812B;
 // bank 0 palettes
 constexpr u16 kPlayerPal = 0xB7D9, kPausePal = 0xB7F9, kIntroPal = 0x86D5, kPresentsPal = 0xBC30, kPresentsPalAfter = 0xBC50;
-// bank 2: presents screen (sub_8404 tables, entries $49 and $4A)
+// bank 2: presents screen (sub_8404_draw_tilemap tables, entries $49 and $4A)
 constexpr u16 kMapPpuLo = 0x8452, kMapPpuHi = 0x849D, kMapLo = 0x84E8, kMapHi = 0x8533, kMapWidth = 0x857E, kMapRows = 0x85C9,
               kMapAdd = 0x8614;
 constexpr int kLogoEntry = 0x49, kPresentsEntry = 0x4A;

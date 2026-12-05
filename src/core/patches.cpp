@@ -40,10 +40,10 @@ bool revertPatch(Rom& rom, const CodePatch& patch) {
 
 namespace {
 // Bank 0 $8931-$8969 in the original game (after INC ram_07B7 at $892E), three pieces:
-//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_flag / BEQ +3 /
+//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_death_or_teleport / BEQ +3 /
 //           JSR sub_9694_check_death_or_teleport / BCC +3 / JMP loc_87F4_reload_room                                            (23 bytes)
-//   bonus   LDA ram_079C / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch
-//           .byte con_bsw_set_bonus_picked_flag / LDA #$00 / STA ram_079C                    (17 bytes)
+//   bonus   LDA ram_079C_picked_bonus / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch
+//           .byte con_bsw_set_bonus_picked_flag / LDA #$00 / STA ram_079C_picked_bonus                    (17 bytes)
 //   on      LDA #$23 / STA $2006 / LDA #$40 / STA $2006 / LDA ram_for_2001 / AND #$EF / STA $2001 (17)
 const std::vector<u8> kCheck = {0xA9, 0x00, 0x85, 0x46, 0xA2, 0x00, 0x20, 0x82, 0x94, 0x18, 0xAD, 0x99,
                                 0x07, 0xF0, 0x03, 0x20, 0x94, 0x96, 0x90, 0x03, 0x4C, 0xF4, 0x87};
@@ -75,14 +75,14 @@ const CodePatch& specialTimingPatch() {
         {{0, 0x8931, joined({&kCheck, &kBonus, &kScreenOn}), joined({&kBonus, &kScreenOn, &kCheck})}},
         "FIX_SPECIAL_TIMING",
         {{0, 0x8931, 0x896A, R"(; Special block check after the screen is back on -- see _misc/GAME_CODE_CHANGES.md #2
-    LDA {ram_079C@079C}                ; was at $8948: bonus/detonator flag (uses $2007),
+    LDA {ram_079C_picked_bonus@079C}                ; was at $8948: bonus/detonator flag (uses $2007),
     BEQ bra_8942_fix            ;   still with the screen off
     SEC
     SBC #$C0
     JSR {sub_inc_0x007E36_prg_bankswitch@FE26}
     .byte con_bsw_set_bonus_picked_flag
     LDA #$00
-    STA {ram_079C@079C}
+    STA {ram_079C_picked_bonus@079C}
 bra_8942_fix:
     LDA #> $2340                ; was at $8959: rendering back on
     STA $2006
@@ -96,7 +96,7 @@ bra_8942_fix:
     LDX #$00
     JSR {sub_9482_special_block_check@9482}                ; special block check for Shadax + its effect (no PPU access)
     CLC
-    LDA {ram_0799_flag@0799}
+    LDA {ram_0799_death_or_teleport@0799}
     BEQ bra_8965_fix
     JSR {sub_9694_check_death_or_teleport@9694}                ; dying / teleporting (no PPU access)
 bra_8965_fix:
@@ -122,13 +122,13 @@ const CodePatch& specialTimingPatchV1() {
 const CodePatch& keyExitTilePatch() {
     // New code lives in bank 0's unused $FCB9-$FCFF (filled with $FF in the original).
     //
-    // $FCB9 check_SE:  JSR sub_9CE4_check_hidden_exit / BNE done / LDA #$FE / STA ram_0774 / LDA #$00 / done: RTS
-    // $FCC6 check_SW:  same with ram_0772
-    // $FCD3 exit_SW:   LDA ram_0772 / CMP #$FE / BNE done / LDA $00 / CLC / ADC #$04 / STA $00
-    //                  done: LDA ram_0772 / RTS          ($00 = ram_0000_t04, the tile counter)
-    // $FCE5 exit_SE:   same with ram_0774
+    // $FCB9 check_SE:  JSR sub_9CE4_check_hidden_exit / BNE done / LDA #$FE / STA ram_0774_SE_exit_state / LDA #$00 / done: RTS
+    // $FCC6 check_SW:  same with ram_0772_SW_exit_state
+    // $FCD3 exit_SW:   LDA ram_0772_SW_exit_state / CMP #$FE / BNE done / LDA $00 / CLC / ADC #$04 / STA $00
+    //                  done: LDA ram_0772_SW_exit_state / RTS          ($00 = ram_0000_t04, the tile counter)
+    // $FCE5 exit_SE:   same with ram_0774_SE_exit_state
     // Call sites: $AD0C (SE check) and $AD84 (SW check) JSR sub_9CE4_check_hidden_exit -> check_SE / check_SW;
-    //             $AA64 / $AA92 LDA ram_0772 / LDA ram_0774 -> JSR exit_SW / exit_SE
+    //             $AA64 / $AA92 LDA ram_0772_SW_exit_state / LDA ram_0774_SE_exit_state -> JSR exit_SW / exit_SE
     //             (flags and A are the same as after the original LDA, so the BMI that follows works).
     auto check = [](u8 ramLo) {
         return std::vector<u8>{0x20, 0xE4, 0x9C, 0xD0, 0x07, 0xA9, 0xFE, 0x8D, ramLo, 0x07, 0xA9, 0x00, 0x60};
@@ -159,7 +159,7 @@ sub_FCB9_check_SE_exit:         ; replaces JSR {sub_9CE4_check_hidden_exit@9CE4}
     JSR {sub_9CE4_check_hidden_exit@9CE4}                ; Z = 1 if the exit is hidden
     BNE @done
     LDA #$FE                    ; hidden: remember it for {sub_AA64_SW_SE_exit_tiles@AA64}
-    STA {ram_0774@0774}
+    STA {ram_0774_SE_exit_state@0774}
     LDA #$00                    ; Z = 1 again for the caller's BEQ
 @done:
     RTS
@@ -168,13 +168,13 @@ sub_FCC6_check_SW_exit:         ; replaces JSR {sub_9CE4_check_hidden_exit@9CE4}
     JSR {sub_9CE4_check_hidden_exit@9CE4}
     BNE @done
     LDA #$FE
-    STA {ram_0772@0772}
+    STA {ram_0772_SW_exit_state@0772}
     LDA #$00
 @done:
     RTS
 
-sub_FCD3_SW_exit_tiles:         ; replaces LDA {ram_0772@0772} at $AA64
-    LDA {ram_0772@0772}
+sub_FCD3_SW_exit_tiles:         ; replaces LDA {ram_0772_SW_exit_state@0772} at $AA64
+    LDA {ram_0772_SW_exit_state@0772}
     CMP #$FE
     BNE @done
     LDA {ram_0000_t04@0000}            ; hidden exit: skip the 4 tiles it would have used
@@ -182,11 +182,11 @@ sub_FCD3_SW_exit_tiles:         ; replaces LDA {ram_0772@0772} at $AA64
     ADC #$04
     STA {ram_0000_t04@0000}
 @done:
-    LDA {ram_0772@0772}                ; same A and flags as the original LDA (for the BMI after it)
+    LDA {ram_0772_SW_exit_state@0772}                ; same A and flags as the original LDA (for the BMI after it)
     RTS
 
-sub_FCE5_SE_exit_tiles:         ; replaces LDA {ram_0774@0774} at $AA92
-    LDA {ram_0774@0774}
+sub_FCE5_SE_exit_tiles:         ; replaces LDA {ram_0774_SE_exit_state@0774} at $AA92
+    LDA {ram_0774_SE_exit_state@0774}
     CMP #$FE
     BNE @done
     LDA {ram_0000_t04@0000}
@@ -194,12 +194,12 @@ sub_FCE5_SE_exit_tiles:         ; replaces LDA {ram_0774@0774} at $AA92
     ADC #$04
     STA {ram_0000_t04@0000}
 @done:
-    LDA {ram_0774@0774}
+    LDA {ram_0774_SE_exit_state@0774}
     RTS)"},
             {0, 0xAD0C, 0xAD0F, "    JSR sub_FCB9_check_SE_exit  ; was JSR {sub_9CE4_check_hidden_exit@9CE4} (GAME_CODE_CHANGES.md #1)"},
             {0, 0xAD84, 0xAD87, "    JSR sub_FCC6_check_SW_exit  ; was JSR {sub_9CE4_check_hidden_exit@9CE4} (GAME_CODE_CHANGES.md #1)"},
-            {0, 0xAA64, 0xAA67, "    JSR sub_FCD3_SW_exit_tiles  ; was LDA {ram_0772@0772} (GAME_CODE_CHANGES.md #1)"},
-            {0, 0xAA92, 0xAA95, "    JSR sub_FCE5_SE_exit_tiles  ; was LDA {ram_0774@0774} (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA64, 0xAA67, "    JSR sub_FCD3_SW_exit_tiles  ; was LDA {ram_0772_SW_exit_state@0772} (GAME_CODE_CHANGES.md #1)"},
+            {0, 0xAA92, 0xAA95, "    JSR sub_FCE5_SE_exit_tiles  ; was LDA {ram_0774_SE_exit_state@0774} (GAME_CODE_CHANGES.md #1)"},
         },
     };
     return patch;

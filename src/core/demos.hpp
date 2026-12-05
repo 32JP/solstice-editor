@@ -49,7 +49,7 @@ struct DemoEvent {
     Kind kind = Tick;
     u8 buttons = 0;  // what the game got (ram_copy_buttons)
     u8 x = 0, y = 0, z = 0, room = 0;  // Shadax before the tick
-    u8 lastDir = 0;  // ram_07B6 before the tick: the direction he kept walking in
+    u8 lastDir = 0;  // ram_07B6_held_direction before the tick: the direction he kept walking in
     bool jumped = false;  // recording: a jump started on this tick ($A4C9), so A was needed here
     u8 facing = 0;        // Shadax's direction (ram_obj_direction_1 bits 0-1)
     std::array<u8, 9> others{};  // object slots 1-3: X, Y, Z each (what he pushes, carries or meets)

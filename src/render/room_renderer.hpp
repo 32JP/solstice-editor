@@ -121,7 +121,7 @@ public:
         int room = -1;              // where he ends up
         int roomLoads = 0;          // rooms entered after the button press
         ObjectPos settled, end;     // before the press, and at the end
-        std::uint8_t teleportFlag = 0;  // ram_0799_flag at the end (0 = the game has control again)
+        std::uint8_t teleportFlag = 0;  // ram_0799_death_or_teleport at the end (0 = the game has control again)
         std::vector<std::uint32_t> image;
     };
     PlayResult playRoom(int roomId, const std::vector<std::uint8_t>& prg, int x, int y, int z, std::uint8_t button, int frames) const;
