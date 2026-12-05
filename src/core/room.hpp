@@ -138,7 +138,7 @@ constexpr int kRoomSizeCount = 0x19;
 constexpr int kMaxBlockZ = 6;      // higher blocks have no collision; at 6 Shadax cannot get on top
 constexpr int kMaxSpecialZ = 5;    // higher special blocks act as plain solid blocks
 constexpr int kMaxExitZ = 6;       // Shadax cannot reach higher exits
-constexpr int kVisualBlockZ = 64;  // Z $40+: drawn 64 lower (the row wraps), collision read past tbl_B698; used in room $C0
+constexpr int kVisualBlockZ = 64;  // Z $40+: drawn 64 lower (the row wraps), collision read past tbl_B698_level_bits; used in room $C0
 // Largest "along" offset of a side exit: exits are 3 blocks wide.
 int exitAlongMax(u8 size, ExitSide side);
 // Wall pattern bits (from bit 7 down) that are on screen.

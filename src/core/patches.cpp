@@ -67,7 +67,7 @@ bool revertPatch(Rom& rom, const CodePatch& patch) {
 
 namespace {
 // Bank 0 $8931-$8969 in the original game (after INC ram_07B7_sprite_chr_ready at $892E), three pieces:
-//   check   LDA #$00 / STA ram_0046 / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_death_or_teleport / BEQ +3 /
+//   check   LDA #$00 / STA ram_0046_sprite_chr_addr_lo / LDX #$00 / JSR sub_9482_special_block_check / CLC / LDA ram_0799_death_or_teleport / BEQ +3 /
 //           JSR sub_9694_check_death_or_teleport / BCC +3 / JMP loc_87F4_reload_room                                            (23 bytes)
 //   bonus   LDA ram_079C_picked_bonus / BEQ +12 / SEC / SBC #$C0 / JSR bankswitch
 //           .byte con_bsw_set_bonus_picked_flag / LDA #$00 / STA ram_079C_picked_bonus                    (17 bytes)
@@ -133,7 +133,7 @@ bra_8942_fix:
     AND #$EF
     STA $2001
     LDA #$00                    ; was at $8931: now runs with the screen on
-    STA {ram_0046@0046}
+    STA {ram_0046_sprite_chr_addr_lo@0046}
     LDX #$00
     JSR {sub_9482_special_block_check@9482}                ; special block check for Shadax + its effect (no PPU access)
     CLC

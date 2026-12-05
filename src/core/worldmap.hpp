@@ -1,6 +1,6 @@
 #pragma once
 // World map: where rooms lie relative to each other, the way the in-game minimap lays them out
-// (bank 0, sub_8EDE): rooms linked by side exits, hole and ceiling exits ignored.
+// (bank 0, sub_8EDE_draw_map_room): rooms linked by side exits, hole and ceiling exits ignored.
 //
 // Positions are in half blocks. A room's floor is 2*Y by 2*X of them (lo axis = towards SE, hi axis =
 // towards SW) with a wall one half block thick around it, so linked rooms are one block apart. An exit

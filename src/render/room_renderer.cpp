@@ -155,7 +155,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
     const bool mayHide = roomMayHideObjects(nes.prg(), roomId);
     if (mode != ObjectMode::Game) nes.prg()[kHideObjectsPc - 0x8000u] = 0x60;  // RTS: the editor decides
 
-    // 1. Let the loader run until it returns to sub_8E09. When solving tiles, every call of the
+    // 1. Let the loader run until it returns to sub_8E09_start_room. When solving tiles, every call of the
     //    game's (empty) data-store helper writes its A register into the room data being read.
     nes.setBreakpoint(0, kLoaderReturnPc);
     nes.addBreakpoint(0, kBlocksBuiltPc);
