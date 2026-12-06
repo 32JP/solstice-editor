@@ -20,6 +20,11 @@ Linux and macOS builds need SDL2 (`apt install libsdl2-2.0-0`, `brew install sdl
 signed: right-click > Open the first time. Exporting to the disassembly also needs ca65, ld65 and Lua 5.3 (the
 disassembly has them for Windows; elsewhere `apt install cc65 lua5.3` or `brew install cc65 lua`).
 
+## Guide to the editor
+
+Read ([**this**](https://docs.google.com/document/d/1lrKff6Cgghnme_sd0-4HXyLsk5YnShhp3siQd3Q9CEY/)) before using the editor, it explains it functions and how to use it
+
+
 ## Build
 
 Windows (MSYS2 MinGW64):
