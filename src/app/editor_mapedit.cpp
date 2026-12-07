@@ -60,6 +60,7 @@ void EditorApp::enterMapEdit() {
 void EditorApp::leaveMapEdit() {
     if (!mapEdit_) return;
     mapEdit_ = false;
+    mapEditAuto_ = false;
     cancelMapDrag();
     mapSel_ = {};
     mapPlacing_ = mapResizing_ = -1;
@@ -74,7 +75,7 @@ void EditorApp::leaveMapEdit() {
         return;
     }
     // The room stays where it is on the screen.
-    if (const WorldMapRoom* m = mapLayout_.find(root); m && mapMaximized_ && !mapMinimized_) {
+    if (const WorldMapRoom* m = mapLayout_.find(root); m && !mapMinimized_) {
         const float u = 2 * mapZoomScale(mapZoom_);
         const float l = static_cast<float>(m->lo) + static_cast<float>(m->lenLo) / 2 - mapEditLo_;
         const float h = static_cast<float>(m->hi) + static_cast<float>(m->lenHi) / 2 - mapEditHi_;

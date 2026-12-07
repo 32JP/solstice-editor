@@ -260,10 +260,15 @@ the middle button to pan, wheel to zoom; hovering shows the room ID and objects.
 colour, walls are lighter in rooms with a hole or ceiling exit, and exits hidden by keys, detonators or the 6 staff
 pieces are darker. As in the game a wall is half a block thick, so linked rooms are one block apart. Rooms that overlap,
 exits that do not meet and one-way exits are reported (red outlines and list on the map, Checks panel, status bar).
-Maximized and zoomed to 300% or more, the map also shows room IDs (plain text) and collectibles and detonators (boxed):
-S staff piece, K key, H hat, C credit, D detonator, MB magic boots, B/Y/P/G potions (numbered per colour in ID order).
+Working teleporters are marked T1, T2, T3 (white on red) at their X/Y in the teleporter table, numbered by the
+table's pairs: both rooms of the first pair show T1. Zoomed to 300% or more, the map (small or maximized) also shows
+room IDs (plain text) and collectibles and detonators (boxed): S staff piece, K key, H hat, C credit, D detonator,
+MB magic boots, B/Y/P/G potions (numbered per colour in ID order).
 
-Editing mode (button on the maximized map; every change to rooms is one undo step):
+Editing mode ("Edit mode" button on the map's title bar; maximizing the map also turns it on, and restoring the map
+then turns it off again; every change to rooms is one undo step). While it is on, the room panel on the right is
+hidden so the map gets more room, and the room editor is greyed out and darkened (it cannot be edited until
+"View mode" is clicked). "Add room..." next to the button does the same as right-clicking empty space.
 - Exits: hover highlights, drag moves both sides along the wall, right-click removes both sides.
 - Walls: right-click to link with the room next to it (grayed out with the reason when not possible).
 - Rooms: click selects (it does not open the room). Linked rooms slide along their exits, whose "along" follows; rooms

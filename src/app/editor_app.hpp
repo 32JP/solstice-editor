@@ -469,7 +469,8 @@ private:
     void updateWorldMap();  // after an edit or room change; adds its problems to issues_
     void drawWorldMap();
     int teleportRoom(int id) const;
-    void drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u);
+    // Teleporters always; room IDs and items when `full` (zoomed in far enough for them to fit a floor tile).
+    void drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u, bool full);
     void setMapZoom(int index, ImVec2 anchor = ImVec2(0, 0));
     static int mapZoomCount();
     static float mapZoomScale(int index);
@@ -513,6 +514,7 @@ private:
     const Room& mapRoom(int id) const;             // with the preview of a drag
     const WorldMapRoom* mapShown(int id) const;    // same
     bool mapEdit_ = false;
+    bool mapEditAuto_ = false;  // edit mode came from maximizing the map: restoring the map ends it
     int mapEditRoot_ = -1;
     float mapEditLo_ = 0, mapEditHi_ = 0;          // map position in the view's centre at pan 0,0
     MapLayout mapLayout_;

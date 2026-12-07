@@ -557,16 +557,23 @@ void EditorApp::frame() {
         drawRoomList();
         ImGui::EndChild();
         ImGui::SameLine();
-        const float propsW = 500;
-        ImGui::BeginChild("canvasPane", ImVec2(ImGui::GetContentRegionAvail().x - propsW - 8, h), ImGuiChildFlags_Borders,
+        // While the world map is edited the room panel is hidden and the room editor is greyed out: the map
+        // gets the room.
+        const bool mapEdit = mapEdit_;
+        const float propsW = mapEdit ? 0.f : 500.f;
+        ImGui::BeginChild("canvasPane", ImVec2(ImGui::GetContentRegionAvail().x - (mapEdit ? 0.f : propsW + 8), h), ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+        ImGui::BeginDisabled(mapEdit);
         drawToolbar();
+        ImGui::EndDisabled();
         drawCanvasView();
         ImGui::EndChild();
-        ImGui::SameLine();
-        ImGui::BeginChild("props", ImVec2(0, h), ImGuiChildFlags_Borders);
-        drawProperties();
-        ImGui::EndChild();
+        if (!mapEdit) {
+            ImGui::SameLine();
+            ImGui::BeginChild("props", ImVec2(0, h), ImGuiChildFlags_Borders);
+            drawProperties();
+            ImGui::EndChild();
+        }
         drawStatusBar();
         drawConfirmPopup();     // these edit work_/workTriggers_: before commitWork
         drawResizePopup();
@@ -1288,6 +1295,10 @@ void EditorApp::drawCanvasView() {
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
     drawCanvas();
+    if (mapEdit_) {  // the room is not edited while the world map is: darken it
+        const ImVec2 a = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+        ImGui::GetWindowDrawList()->AddRectFilled(a, ImVec2(a.x + s.x, a.y + s.y), IM_COL32(0, 0, 0, 160));
+    }
     ImGui::EndChild();
 }
 
@@ -1296,7 +1307,7 @@ void EditorApp::drawCanvas() {
     const float z = static_cast<float>(zoom_);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::Image(texId(showSprites_ ? roomTex_ : bgTex_), ImVec2(256 * z, 240 * z));
-    const bool canvasHovered = ImGui::IsItemHovered();
+    const bool canvasHovered = ImGui::IsItemHovered() && !mapEdit_;  // no room edits while the world map is edited
     ImDrawList* dl = ImGui::GetWindowDrawList();
     auto toScreen = [&](Vec2 v) { return ImVec2(origin.x + v.x * z, origin.y + v.y * z); };
     auto poly = [&](const Vec2* pts, int n, ImU32 col, float thick) {

@@ -7,6 +7,7 @@
 #include "app/widgets.hpp"
 #include "imgui_internal.h"
 #include "core/names.hpp"
+#include "core/teleporters.hpp"
 #include "core/triggers.hpp"
 
 namespace sol {
@@ -85,13 +86,17 @@ void EditorApp::updateWorldMap() {
     if (more) issues_.push_back({LintIssue::Level::Warning, "World map: " + std::to_string(more) + " more problem(s), see the world map's list."});
 }
 
-// Room IDs and collectibles/detonators on the floor tiles (full-screen map).
-void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u) {
+// Teleporters ("T1" = the first pair of the teleporter table) at their table X/Y, and when `full`, room IDs and
+// collectibles/detonators on the floor tiles.
+void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u, bool full) {
     ImFont* font = ImGui::GetFont();
     const float fs = ImGui::GetFontSize() * (u >= 16 ? 2.f : 1.f);  // whole steps keep the pixel font sharp
     struct Box {
         ImVec2 a, b;
     };
+    const RoomBank& bank = doc_.bank();
+    const Teleporters& tele = bank.teleporters;
+    std::vector<Box> teleUsed;  // zoomed out, the labels of neighbouring rooms would cover each other
     for (const auto& m : mapShown_) {
         // Centre of a floor position given in half blocks.
         auto at = [&](float lo, float hi) {
@@ -99,7 +104,7 @@ void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, fl
             return ImVec2(o.x + (l - h) * u, o.y + (l + h) * u);
         };
         const float wl = static_cast<float>(m.lenLo), wh = static_cast<float>(m.lenHi);
-        if (at(wl, 0).x < v0.x || at(0, wh).x > v1.x || at(wl, wh).y < v0.y || at(0, 0).y > v1.y) continue;
+        if (at(wl, 0).x < v0.x - 40 || at(0, wh).x > v1.x + 40 || at(wl, wh).y < v0.y - 20 || at(0, 0).y > v1.y + 20) continue;
         const Room& r = mapRoom(m.id);
         std::vector<Box> used;
         auto boxAt = [&](ImVec2 c, const std::string& t) {
@@ -110,6 +115,29 @@ void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, fl
         auto free = [&](const Box& b) {
             return std::none_of(used.begin(), used.end(), [&](const Box& k) { return b.a.x < k.b.x && k.a.x < b.b.x && b.a.y < k.b.y && k.a.y < b.b.y; });
         };
+        // Working teleporters: the room has a teleporter block, this entry's pair is the first one with the room
+        // (the one the game uses) and the other entry is a room. The entry's X/Y is where Shadax stands on the
+        // block, 4 units past its middle.
+        if (teleporterCount(r)) {
+            const std::vector<int> ids = bank.aliasesOf(m.id);
+            for (std::size_t i = 0; i < tele.entries.size(); ++i) {
+                const TeleporterEntry& e = tele.entries[i];
+                const std::size_t other = i ^ 1;
+                if (std::find(ids.begin(), ids.end(), e.room) == ids.end() || other >= tele.entries.size()) continue;
+                if (teleporterPairOf(bank, tele, e.room) != static_cast<int>(i / 2)) continue;
+                if (tele.entries[other].room >= RoomBankLayout::kRoomCount) continue;
+                const std::string t = "T" + std::to_string(i / 2 + 1);
+                Box b = boxAt(at((static_cast<float>(e.y) - 4) / 8, (static_cast<float>(e.x) - 4) / 8), t);
+                b.a.x -= 1, b.b.x += 1;
+                auto overlaps = [&](const Box& k) { return b.a.x < k.b.x && k.a.x < b.b.x && b.a.y < k.b.y && k.a.y < b.b.y; };
+                while (std::any_of(teleUsed.begin(), teleUsed.end(), overlaps)) b.a.y += fs + 1, b.b.y += fs + 1;
+                teleUsed.push_back(b);
+                used.push_back(b);
+                dl->AddRectFilled(b.a, b.b, IM_COL32(200, 25, 25, 255), 2);
+                dl->AddText(font, fs, ImVec2(b.a.x + 3, b.a.y), IM_COL32(255, 255, 255, 255), t.c_str());
+            }
+        }
+        if (!full) continue;
         for (const auto& s : r.sprites) {
             const std::string t = objectMapLabel(s.id);
             if (t.empty()) continue;
@@ -145,15 +173,20 @@ int EditorApp::teleportRoom(int id) const {
 }
 
 void EditorApp::drawWorldMap() {
-    if (mapEdit_ && (!showWorldMap_ || !mapMaximized_ || mapMinimized_)) leaveMapEdit();  // the small map is for viewing only
+    if (mapEdit_ && (!showWorldMap_ || mapMinimized_)) leaveMapEdit();  // nothing to edit on
     if (!showWorldMap_ || current_ < 0) return;
     const ImVec2 area = mapAreaPos_, areaSize = mapAreaSize_;
     const float btn = 22, gap = 4, barW = 8 * btn + 8 * gap;  // three room buttons, a gap, five view buttons
+    // "Edit mode" / "View mode" left of the buttons, and "Add room..." left of it in edit mode.
+    const ImVec2 modeW(ImGui::CalcTextSize("Edit mode").x + 16, btn), addW(ImGui::CalcTextSize("Add room...").x + 16, btn);
+    const float modeBarW = barW + gap * 3 + modeW.x, editBarW = modeBarW + gap + addW.x;
     if (areaSize.x < barW + 8 || areaSize.y < btn + 8) return;
-    const float minW = barW + 8, minH = btn + 60;
-    ImVec2 size(std::clamp(mapW_, minW, areaSize.x), std::clamp(mapH_, std::min(minH, areaSize.y), areaSize.y));
+    const float minW = modeBarW + 8, minH = btn + 60;
+    ImVec2 size(std::clamp(mapW_, std::min(minW, areaSize.x), areaSize.x), std::clamp(mapH_, std::min(minH, areaSize.y), areaSize.y));
+    if (mapEdit_) size.x = std::clamp(size.x, std::min(editBarW + 8, areaSize.x), areaSize.x);
     if (mapMaximized_) size = areaSize;
     if (mapMinimized_) size = ImVec2(size.x, btn);
+    const bool wasMaximized = mapMaximized_ && !mapMinimized_;
 
     ImGui::SetNextWindowPos(area);
     ImGui::SetNextWindowSize(size);
@@ -192,18 +225,37 @@ void EditorApp::drawWorldMap() {
     auto bar = [&](ImVec2 c, float x0, float y0, float x1, float y1) {
         dl->AddRectFilled(ImVec2(c.x + x0, c.y + y0), ImVec2(c.x + x1, c.y + y1), ink);
     };
-    if (mapMaximized_ && !mapMinimized_) {
+    if (!mapMinimized_ && size.x >= modeBarW) {
         const char* label = mapEdit_ ? "View mode" : "Edit mode";
-        const ImVec2 w(ImGui::CalcTextSize("Edit mode").x + 16, btn);
-        ImGui::SetCursorScreenPos(ImVec2(area.x + size.x - barW - gap * 3 - w.x, area.y));
-        if (ImGui::Button(label, w)) setMapEdit(!mapEdit_);
+        ImGui::SetCursorScreenPos(ImVec2(area.x + size.x - modeBarW, area.y));
+        if (ImGui::Button(label, modeW)) {
+            setMapEdit(!mapEdit_);
+            mapEditAuto_ = false;
+        }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
             ImGui::SetTooltip(mapEdit_ ? "Back to viewing mode (rooms not linked to the map disappear from it)" : "Edit rooms and exits on the map");
+        float left = size.x - modeBarW;  // free space left of the buttons
+        if (mapEdit_ && size.x >= editBarW) {
+            // The same as right-clicking empty space > Add room...
+            const std::vector<MapCandidate> candidates = mapCandidates(doc_.bank(), map_.rooms);
+            ImGui::SetCursorScreenPos(ImVec2(area.x + size.x - editBarW, area.y));
+            ImGui::BeginDisabled(candidates.empty() || mapPlacing_ >= 0);
+            if (ImGui::Button("Add room...", addW)) {
+                mapCandidates_ = candidates;
+                mapPick_ = -1;
+                openMapAdd_ = true;
+            }
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal | ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip(candidates.empty() ? "No placeholder rooms or rooms without side exits are left."
+                                                     : "Pick a placeholder room or a room without side exits, then click where it goes");
+            left = size.x - editBarW;
+        }
         if (mapEdit_) {
             const char* hint = mapEditHint();
             const ImVec2 t = ImGui::CalcTextSize(hint);
-            const float x = std::floor(area.x + (size.x - t.x) / 2);
-            if (x > area.x + 110 && x + t.x < area.x + size.x - barW - w.x - 30)
+            const float x = std::floor(area.x + (left - t.x) / 2);
+            if (x > area.x + 110 && x + t.x < area.x + left - 20)
                 dl->AddText(ImVec2(x, area.y + std::floor((btn - t.y) / 2)), IM_COL32(60, 220, 255, 255), hint);
         }
     }
@@ -253,6 +305,16 @@ void EditorApp::drawWorldMap() {
         mapMaximized_ = mapMinimized_ || !mapMaximized_;
         mapMinimized_ = false;
         saveSettings();
+    }
+    // Maximizing the map starts edit mode; restoring it ends edit mode again if maximizing started it.
+    if (const bool maximized = mapMaximized_ && !mapMinimized_; maximized != wasMaximized) {
+        if (maximized && !mapEdit_) {
+            enterMapEdit();
+            mapEditAuto_ = true;
+        } else if (!maximized && mapEditAuto_) {
+            leaveMapEdit();
+            mapEditAuto_ = false;
+        }
     }
     {
         const ImVec2 c = centre();
@@ -423,7 +485,7 @@ void EditorApp::drawWorldMap() {
             for (float k = 0; k <= wh; k += 2) dl->AddLine(at(lo - 1, hi + k), at(lo + wl + 1, hi + k), u < 3 ? kFaintLine : kLine, 1);
         }
     }
-    if (mapMaximized_ && u >= kLabelZoom) drawMapLabels(dl, v0, v1, o, cLo, cHi, u);
+    drawMapLabels(dl, v0, v1, o, cLo, cHi, u, u >= kLabelZoom);
     for (const auto& p : map_.problems) {
         if (p.kind == WorldMapProblem::Kind::NoWayBack) continue;
         for (int id : {p.a, p.b})
