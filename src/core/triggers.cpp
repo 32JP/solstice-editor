@@ -60,13 +60,20 @@ std::string hex2(int v) {
     return b;
 }
 
+int capacityOf(u16 table, u16 codeAfter) {
+    return codeAfter > table ? (codeAfter - table - 1) / 4 : 0;
+}
+
 }  // namespace
+
+int exitRuleCapacity() { return capacityOf(kExitTriggerTable, kExitTriggerTableEnd); }
+int objectRuleCapacity() { return capacityOf(kObjectTriggerTable, kObjectTriggerTableEnd); }
 
 TriggerTables readTriggerTables(const Rom& rom) {
     TriggerTables t;
     if (!codeLooksOriginal(rom)) return t;
-    t.exits = readTable(rom, kExitTriggerTable, kExitTriggerCapacity);
-    t.objects = readTable(rom, kObjectTriggerTable, kObjectTriggerCapacity);
+    t.exits = readTable(rom, kExitTriggerTable, exitRuleCapacity());
+    t.objects = readTable(rom, kObjectTriggerTable, objectRuleCapacity());
     t.staff5Room = rd(rom, kStaff5RoomOperand);
     t.staff6Room = rd(rom, kStaff6RoomOperand);
     t.staff6Exit = rd(rom, kStaff6ExitOperand);
@@ -76,15 +83,15 @@ TriggerTables readTriggerTables(const Rom& rom) {
 
 bool writeTriggerTables(Rom& rom, const TriggerTables& t, std::string* error) {
     if (!t.loaded) return true;
-    if (static_cast<int>(t.exits.size()) > kExitTriggerCapacity ||
-        static_cast<int>(t.objects.size()) > kObjectTriggerCapacity) {
+    const int exitCap = exitRuleCapacity(), objectCap = objectRuleCapacity();
+    if (static_cast<int>(t.exits.size()) > exitCap || static_cast<int>(t.objects.size()) > objectCap) {
         if (error)
-            *error = "key/detonator tables hold " + std::to_string(kExitTriggerCapacity) + " exit and " +
-                     std::to_string(kObjectTriggerCapacity) + " object entries";
+            *error = "key/detonator tables hold " + std::to_string(exitCap) + " exit and " + std::to_string(objectCap) +
+                     " object entries in this ROM";
         return false;
     }
-    writeTable(rom, kExitTriggerTable, kExitTriggerCapacity, t.exits);
-    writeTable(rom, kObjectTriggerTable, kObjectTriggerCapacity, t.objects);
+    writeTable(rom, kExitTriggerTable, exitCap, t.exits);
+    writeTable(rom, kObjectTriggerTable, objectCap, t.objects);
     rom.write(kBank0, kStaff5RoomOperand, t.staff5Room);
     rom.write(kBank0, kStaff6RoomOperand, t.staff6Room);
     rom.write(kBank0, kStaff6ExitOperand, t.staff6Exit);
@@ -271,8 +278,8 @@ std::string syncDetonatorPairs(Room& room, TriggerTables& t, const std::vector<i
             const TriggerRule hideDetonator{static_cast<u8>(roomIds.front()), item, 0xFF, static_cast<u8>(1u << (d + 1))};
             for (const auto& r : {hideTriggered, hideDetonator}) {
                 if (std::find(t.objects.begin(), t.objects.end(), r) != t.objects.end()) continue;
-                if (static_cast<int>(t.objects.size()) >= kObjectTriggerCapacity) {
-                    message = "The object table is full (" + std::to_string(kObjectTriggerCapacity) +
+                if (static_cast<int>(t.objects.size()) >= objectRuleCapacity()) {
+                    message = "The object table is full (" + std::to_string(objectRuleCapacity()) +
                               " entries): add the detonator's hide rules by hand after removing others.";
                     continue;
                 }

@@ -80,7 +80,7 @@ bool RoomRenderer::roomMayHideObjects(const std::vector<std::uint8_t>& prg, int 
     if (rd(addrOfVerified(0, 0x9D6F)) != 0xAD) return false;                                // routine moved/patched: unknown
     if (rd(addrOf(0, 0x9D81)) == roomId) return true;                               // CMP #$E0 (staff pieces room)
     const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);              // LDA #< / LDA #> tbl_9DD3_object_rules
-    for (unsigned a = table, n = 0; n < 64 && a >= 0x8000 && a + 3 <= 0xFFFF; a += 4, ++n) {
+    for (unsigned a = table; a >= 0x8000 && a + 3 <= 0xFFFF; a += 4) {  // the game has no entry limit ($FF ends it)
         if (rd(a) == 0xFF) break;
         if (rd(a) == roomId) return true;
     }
@@ -94,7 +94,7 @@ unsigned RoomRenderer::conditionalObjectSlots(const std::vector<std::uint8_t>& p
     if (rd(addrOf(0, 0x9D81)) == roomId) return 7;
     const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);
     unsigned m = 0;
-    for (unsigned a = table, n = 0; n < 64 && a >= 0x8000 && a + 3 <= 0xFFFF; a += 4, ++n) {
+    for (unsigned a = table; a >= 0x8000 && a + 3 <= 0xFFFF; a += 4) {  // the game has no entry limit ($FF ends it)
         if (rd(a) == 0xFF) break;
         if (rd(a) == roomId) m |= rd(a + 3) & 7u;
     }
@@ -140,7 +140,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
     if (revealExits_) {
         // Entry: room, item, status, exit bit. The exit is hidden while the item's picked state
         // ($00/$FF) equals the status byte, so $01 never matches and the exit is always shown.
-        for (std::size_t a = kExitRevealTable - 0x8000u, n = 0; n < 64 && a + 3 < 0x8000; a += 4, ++n) {
+        for (std::size_t a = kExitRevealTable - 0x8000u; a + 3 < 0x8000; a += 4) {  // no entry limit, as in the game
             if (nes.prg()[a] == 0xFF) break;
             nes.prg()[a + 2] = 0x01;
         }

@@ -11,7 +11,13 @@
 //  - Object table tbl_9DD3_object_rules (9 entries of room, item, state, slots + $FF): same test; every matching
 //    entry hides the object slots in its bit mask (bit 0 = the room's first object).
 // Items are bonus IDs ($C0 + index): keys $D1-$D4, detonators $FE (#1, object $29), $FF (#2, $2B) and
-// $FD (#3, $2D). The tables are followed by code, so they cannot grow.
+// $FD (#3, $2D).
+//
+// How many entries fit: the game has no limit of its own. Both loops step 4 bytes per entry and carry into the
+// pointer's high byte when Y wraps (INC ram_0023_temp at $9D37 / $9DCD), so a table may be longer than 256 bytes;
+// they stop only at the $FF end mark. Each table is followed by code, so the space is what lies between the
+// table and that code: 11 exit and 9 object entries in the original game, more in a disassembly whose table was
+// made longer (the code after it moved; core/layout.hpp follows it). exitRuleCapacity() / objectRuleCapacity().
 #include <string>
 #include <vector>
 
@@ -24,8 +30,13 @@ namespace sol {
 
 constexpr RomAddr kExitTriggerTable{0, 0x9D42};
 constexpr RomAddr kObjectTriggerTable{0, 0x9DD3};
-constexpr int kExitTriggerCapacity = 11;
-constexpr int kObjectTriggerCapacity = 9;
+constexpr RomAddr kExitTriggerTableEnd{0, 0x9D6F};    // sub_9D6F_hide_objects follows the exit table
+constexpr RomAddr kObjectTriggerTableEnd{0, 0x9DF8};  // sub_9DF8_update_objects follows the object table
+constexpr int kOriginalExitTriggerCapacity = 11;
+constexpr int kOriginalObjectTriggerCapacity = 9;
+// Entries that fit in the ROM being edited (the $FF end mark needs one byte of the space).
+int exitRuleCapacity();
+int objectRuleCapacity();
 constexpr RomAddr kStaff5RoomOperand{0, 0x9D81};
 constexpr RomAddr kStaff6RoomOperand{0, 0x9CEA};
 constexpr RomAddr kStaff6ExitOperand{0, 0x9CEF};

@@ -130,7 +130,10 @@ remove entries (marked "not reached" where unused) before adding new ones.
 
 Keys, detonators and staff pieces: the Room tab's "Hidden exits" and the Objects tab's "Hidden objects"
 set which exits/objects they hide or reveal (6 and 5 staff pieces checks, one room each, confirmed with a
-pop-up when moved; key $D1-$D4 and detonator rules, 11 exit and 9 object entries for the whole game).
+pop-up when moved; key $D1-$D4 and detonator rules, 11 exit and 9 object entries for the whole game in the
+original). The game itself has no limit on the number of rules: the editor uses all the space up to the code
+after each table, so with a disassembly folder open (File > Open disassembly folder), adding 4 `$FF` bytes
+after a table in `bank_00.asm` makes room for one more rule (the `rule_tables_longer` test checks this).
 "All exit rules..." / "All object rules..." open a list of every room's rules to edit or remove.
 The game ignores a room's exit rules while it has the 6 staff pieces check, and its object rules while it
 has the 5 staff pieces check, so a check can't be given to a room that has such rules (and vice versa).
