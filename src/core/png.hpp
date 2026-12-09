@@ -1,5 +1,5 @@
 #pragma once
-// Minimal PNG writer (RGBA8, stored/uncompressed deflate). Good enough for debug output.
+// Small PNG writer: RGB8 when every pixel is opaque, else RGBA8; filtered rows, deflate with fixed Huffman codes.
 #include <cstdint>
 #include <string>
 #include <vector>

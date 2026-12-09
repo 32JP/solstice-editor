@@ -309,16 +309,19 @@ void EditorApp::drawObjectOverlays(ImDrawList* dl, Vec2 origin, float zoom) {
 
 void EditorApp::renderSpecialVariant() {
     specialVariant_ = {};
-    if (!showSpecialGhosts_ || !render_.ok) return;
-    const Room& room = doc_.bank().room(current_);
+    if (showSpecialGhosts_ && render_.ok) specialVariant_ = specialVariantOf(current_);
+}
+
+RoomRender EditorApp::specialVariantOf(int id) {
+    const Room& room = doc_.bank().room(id);
     bool any = false;
     for (const auto& b : room.specials)
         any |= (b.type & 7) == kSpecialDisappearing || (b.type & 7) == kSpecialAppearing;
-    if (!any) return;
+    if (!any) return {};
     // Disappearing blocks removed (what is behind them), appearing blocks turned into a type the
     // game draws when the room is built (large spikes: no extra data, same graphics).
     RoomBank variant = doc_.bank();
-    Room& vr = variant.room(current_);
+    Room& vr = variant.room(id);
     std::vector<SpecialBlock> keep;
     for (SpecialBlock b : vr.specials) {
         if ((b.type & 7) == kSpecialDisappearing) continue;
@@ -327,8 +330,8 @@ void EditorApp::renderSpecialVariant() {
         keep.push_back(b);
     }
     vr.specials = std::move(keep);
-    TileSolveResult sr = solveRoomTiles(renderer_, doc_.buildBase(), variant, current_);
-    if (sr.ok) specialVariant_ = std::move(sr.render);
+    TileSolveResult sr = solveRoomTiles(renderer_, doc_.buildBase(), variant, id);
+    return sr.ok ? std::move(sr.render) : RoomRender{};
 }
 
 void EditorApp::drawSpecialIndicators(ImDrawList* dl, Vec2 origin, float zoom) {

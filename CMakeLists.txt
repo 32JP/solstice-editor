@@ -47,6 +47,7 @@ add_library(solcore STATIC
     src/core/fm2.cpp
     src/core/worldmap.cpp
     src/core/worldmap_edit.cpp
+    src/core/world_layout.cpp
     src/core/original_defaults.cpp
 )
 target_include_directories(solcore PUBLIC src)
@@ -128,6 +129,7 @@ if(SOLSTICE_BUILD_EDITOR)
         src/app/editor_select.cpp
         src/app/editor_worldmap.cpp
         src/app/editor_mapedit.cpp
+        src/app/editor_mapimage.cpp
         src/app/widgets.cpp
         src/app/iso.cpp)
     target_link_libraries(soledit PRIVATE soldoc solrender imgui)

@@ -457,16 +457,20 @@ void EditorApp::drawRuleListWindows() {
 void EditorApp::renderExitVariant() {
     exitShown_ = {};
     exitHidden_ = {};
-    if (!showHiddenObjects_) return;
-    const unsigned mask = conditionalExits(doc_.bank().triggers, current_);
+    if (showHiddenObjects_) exitVariantsOf(current_, exitShown_, exitHidden_);
+}
+
+void EditorApp::exitVariantsOf(int id, RoomRender& shown, RoomRender& hidden) {
+    shown = hidden = {};
+    const unsigned mask = conditionalExits(doc_.bank().triggers, id);
     if (!mask) return;
     renderer_.setShowHiddenObjects(false);
     renderer_.setExitMask(0);
-    exitShown_ = renderer_.render(current_, doc_.builtPrg());
+    shown = renderer_.render(id, doc_.builtPrg());
     renderer_.setExitMask(static_cast<int>(mask));
-    exitHidden_ = renderer_.render(current_, doc_.builtPrg());
+    hidden = renderer_.render(id, doc_.builtPrg());
     renderer_.setExitMask(-1);
-    if (!exitShown_.ok || !exitHidden_.ok) exitShown_ = exitHidden_ = {};
+    if (!shown.ok || !hidden.ok) shown = hidden = {};
 }
 
 void EditorApp::syncTriggersWithObjects() {

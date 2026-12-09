@@ -1,10 +1,12 @@
 // World map layout: the original game's rooms fit together without gaps or overlaps, and broken
 // links are reported.
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 
 #include "app/document.hpp"
+#include "core/world_layout.hpp"
 #include "core/worldmap_edit.hpp"
 
 using namespace sol;
@@ -175,6 +177,105 @@ static void editTests(const RoomBank& original) {
         for (int hi = 3; hi <= 7; ++hi) CHECK(roomDims(roomSizeFor(lo, hi)).y == lo && roomDims(roomSizeFor(lo, hi)).x == hi);
 }
 
+// Exploded view: every room on one floor, rooms of a floor apart, and spreading keeps exits lined up.
+static void layoutTests(const RoomBank& bank) {
+    const WorldLayout tight = buildWorldLayout(bank, 0);
+    CHECK(!tight.floors.empty() && tight.floors[0].root == 0);
+    {
+        const WorldMap m0 = buildWorldMap(bank, 0);
+        CHECK(tight.floors[0].rooms.size() == m0.rooms.size());
+        for (const auto& r : m0.rooms) {
+            const WorldMapRoom* t = tight.find(r.id);
+            CHECK(t && t->lo == r.lo && t->hi == r.hi);
+        }
+    }
+    {  // a placeholder is left out
+        RoomBank b = bank;
+        b.room(0x05) = blankRoom();
+        const WorldLayout l = buildWorldLayout(b, 4);
+        CHECK(l.floorOf[0x05] < 0 && !l.find(0x05));
+    }
+    {  // walls widen until the caller's check is happy: here, 3 blocks between any two rooms
+        auto far = [](const WorldMapRoom& a, std::array<int, 2>, const WorldMapRoom& b, std::array<int, 2>) {
+            const int m = 8;
+            return a.lo < b.lo + b.lenLo + m && b.lo < a.lo + a.lenLo + m && a.hi < b.hi + b.lenHi + m && b.hi < a.hi + a.lenHi + m;
+        };
+        const WorldLayout l = buildWorldLayout(bank, 0, far);
+        int touching = 0;
+        for (const auto& f : l.floors)
+            for (std::size_t i = 0; i < f.rooms.size(); ++i)
+                for (std::size_t k = 0; k < i; ++k) touching += far(f.rooms[i], {}, f.rooms[k], {});
+        std::printf("widened layout: %d pairs too close\n", touching);
+        CHECK(touching == 0);
+    }
+    {  // towers and shafts: three rooms or more, every part right over or under its room, and nothing touching
+        const WorldLayout l = buildWorldLayout(bank, 2);
+        const std::vector<WorldStack> stacks = buildWorldStacks(bank, l, 2);
+        int towers = 0, shafts = 0, touching = 0, withSide = 0;
+        bool f3 = false, s13 = false;
+        auto box = [](std::array<int, 2> o, const WorldMapRoom& m) {
+            return std::array<int, 4>{o[0] + 8 * (m.lo - m.hi - m.lenHi) - 8, o[1] + 4 * (m.lo + m.hi) - 64,
+                                      o[0] + 8 * (m.lo + m.lenLo - m.hi) + 8, o[1] + 4 * (m.lo + m.lenLo + m.hi + m.lenHi) + 8};
+        };
+        for (const auto& st : stacks) {
+            CHECK(st.parts.size() >= 3 && st.parts.size() == st.offset.size() && st.parts[0].root == st.owner);
+            (st.shaft ? shafts : towers)++;
+            for (const auto& p : st.parts) withSide += p.rooms.size() > 1;
+            const std::vector<int> ids = st.rooms();
+            if (st.owner == 0xF3) f3 = !st.shaft && std::count(ids.begin(), ids.end(), 0xFB) == 1;
+            if (st.owner == 0x13) s13 = st.shaft && std::count(ids.begin(), ids.end(), 0x60) == 1;
+            for (std::size_t g = 0; g < st.parts.size(); ++g)
+                for (std::size_t h = 0; h < g; ++h)
+                    for (const auto& a : st.parts[g].rooms)
+                        for (const auto& b : st.parts[h].rooms) {
+                            const auto p = box(st.offset[g], a), q = box(st.offset[h], b);
+                            touching += p[0] < q[2] && q[0] < p[2] && p[1] < q[3] && q[1] < p[3];
+                        }
+        }
+        std::printf("stacks: %d towers, %d shafts, %d parts with side rooms, %d rooms of two parts touch\n", towers, shafts, withSide,
+                    touching);
+        CHECK(f3 && s13 && touching == 0);
+    }
+    for (int gap : {0, 4, 8}) {
+        const WorldLayout l = buildWorldLayout(bank, gap);
+        std::vector<int> count(RoomBankLayout::kRoomCount, 0);
+        for (const auto& f : l.floors)
+            for (const auto& r : f.rooms) ++count[static_cast<std::size_t>(r.id)];
+        int misaligned = 0, links = 0;
+        for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
+            const int m = mapRoomId(bank, id);
+            const bool placeholder = isPlaceholderRoom(bank.room(m));
+            CHECK(count[static_cast<std::size_t>(m)] == (placeholder ? 0 : 1));
+            CHECK((l.floorOf[static_cast<std::size_t>(id)] >= 0) != placeholder);
+        }
+        for (const auto& f : l.floors) {
+            for (std::size_t i = 0; i < f.rooms.size(); ++i)
+                for (std::size_t k = 0; k < i; ++k) {
+                    const WorldMapRoom &a = f.rooms[k], &b = f.rooms[i];
+                    const bool overlap = a.lo < b.lo + b.lenLo + 2 && b.lo < a.lo + a.lenLo + 2 && a.hi < b.hi + b.lenHi + 2 &&
+                                         b.hi < a.hi + a.lenHi + 2;
+                    if (overlap) std::printf("gap %d: rooms $%02X and $%02X overlap\n", gap, a.id, b.id);
+                    CHECK(!overlap);
+                }
+            // Exits that face each other: still on one line (along the wall) after spreading?
+            for (const auto& a : f.rooms)
+                for (ExitSide s : {ExitSide::NE, ExitSide::NW}) {
+                    const Exit& e = bank.room(a.id).exits[static_cast<std::size_t>(s)];
+                    if (!e.present || e.destination >= RoomBankLayout::kRoomCount) continue;
+                    const WorldMapRoom* b = l.find(mapRoomId(bank, e.destination));
+                    if (!b || l.floorOf[static_cast<std::size_t>(b->id)] != l.floorOf[static_cast<std::size_t>(a.id)]) continue;
+                    const ExitSide back = s == ExitSide::NE ? ExitSide::SW : ExitSide::SE;
+                    const MapRect ra = mapExitRect(bank.room(a.id), s), rb = mapExitRect(bank.room(b->id), back);
+                    ++links;
+                    misaligned += s == ExitSide::NE ? a.lo + ra.lo != b->lo + rb.lo : a.hi + ra.hi != b->hi + rb.hi;
+                }
+        }
+        std::printf("gap %d: %zu floors in %d groups, %zu vertical links, %d of %d linked walls off line\n", gap, l.floors.size(),
+                    l.groups, l.vertical.size(), misaligned, links);
+        CHECK(misaligned <= (gap ? 4 : 0));  // the original game: four walls in loops of unequal links
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc < 2) return 2;
     Document doc;
@@ -184,6 +285,7 @@ int main(int argc, char** argv) {
         return 1;
     }
     const RoomBank original = doc.bank();
+    layoutTests(original);
     using Kind = WorldMapProblem::Kind;
     auto count = [](const WorldMap& m, Kind k) {
         int n = 0;

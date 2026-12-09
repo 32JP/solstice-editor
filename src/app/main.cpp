@@ -1,6 +1,6 @@
 // soledit — Solstice level editor (SDL2 + Dear ImGui).
 //
-// usage: soledit [rom.nes] [--select-all] [--resize XX] [--room XX] [--zoom N] [--grid] [--outlines] [--select N] [--select-object N] [--edit-route] [--indicators] [--screenshot out.png]
+// usage: soledit [rom.nes] [--select-all] [--resize XX] [--room XX] [--zoom N] [--grid] [--outlines] [--select N] [--select-object N] [--edit-route] [--indicators] [--map-image out.png [--map-image-zoom 2]] [--map-image-window] [--screenshot out.png]
 //   --screenshot renders a few frames, saves the window to a PNG and exits (used for testing).
 #include <SDL.h>
 
@@ -50,6 +50,9 @@ int main(int argc, char** argv) {
     int textTab = -1, extrasTab = -1;
     std::string map, events;
     bool mapEdit = false;
+    std::string mapImage;  // File > Export rooms as an image, to this file
+    bool mapImageWindow = false;
+    int mapImageZoom = 1;
     struct Event { int frame; char op; int a, b; };
     std::vector<Event> script;
     int mouseX = -1, mouseY = -1, press = -1, mapZoom = -1;
@@ -75,6 +78,9 @@ int main(int argc, char** argv) {
         else if (a == "--rules") rules = true;
         else if (a == "--map" && i + 1 < argc) map = argv[++i];  // small, max, min, hide
         else if (a == "--map-edit") mapEdit = true;
+        else if (a == "--map-image" && i + 1 < argc) mapImage = argv[++i];
+        else if (a == "--map-image-zoom" && i + 1 < argc) mapImageZoom = std::atoi(argv[++i]);
+        else if (a == "--map-image-window") mapImageWindow = true;
         // Scripted input, "frame op a b;...": m x y (mouse), d/u button (down, up), k/K key (ImGuiKey down, up).
         else if (a == "--events" && i + 1 < argc) events = argv[++i];
         else if (a == "--map-zoom" && i + 1 < argc) mapZoom = std::atoi(argv[++i]);
@@ -151,6 +157,8 @@ int main(int argc, char** argv) {
             if (clearPopup) app.requestClearPopup();
             if (resize >= 0) app.requestResizeTo(resize);
             if (indicators) app.setIndicators(true);
+            if (mapImageWindow) app.openMapImageWindow();
+            if (!mapImage.empty()) app.requestMapImage(mapImage, mapImageZoom);
         } else if (screenshotPath.empty()) {
             app.requestOpenRom();
         }

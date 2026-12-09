@@ -249,6 +249,21 @@ and that ROM is what you edit; the title says "(disassembly)". In this mode:
 `core/asm_project.*`, `core/layout.*`, `app/editor_project.cpp`, `tests/asm_project_test.cpp`, `tests/layout_test.cpp`
 (code moved in banks 0-2: same data, same renders, same demo, fixes applied, an edit saved back).
 
+File > Export rooms as an image writes PNG "exploded views": one image per floor (rooms linked by side exits), every
+room as the room view draws it, laid out like the world map with space at every linked wall ("Space between rooms" is
+the least, 0-12 blocks; walls get wider wherever rooms or labels would otherwise come within 3 pixels of each other, and
+linked exits keep facing each other where the links allow it; facing exits at different heights get one straight line). Towers and shafts get images of their own: three or more rooms linked by holes
+and ceilings, stacked over each other, each with its side rooms that lead only back to it (e.g. `#F3` up to `#FA`,
+`#13` down to `#62`); their rooms are also on their floors, and floors whose rooms are all in towers or shafts get no
+image of their own. Placeholder rooms (empty 3x3) are left out. Labels: the room ID right of each room (`#1A`, all IDs
+of rooms that share data), and where its ceiling and hole lead above and below it (`to #59`). The window has the View
+menu's options (sprites, object indicators and shadows, see-through blocks, hidden objects and exits, key-locked exits
+open), room IDs, grey lines between linked exits and zoom 1x or 2x. Files: `<name>_floor01_room00.png`, ... (numbered
+from the starting room's floor, named after each floor's first room), then `<name>_tower_roomF3.png` /
+`<name>_shaft_room13.png` (named after the stack's room on the biggest floor). Rooms are rendered a few per frame
+(Cancel stops it); the original game takes about 10 seconds. `core/world_layout.*`, `app/editor_mapimage.cpp`; from the
+command line: `soledit rom.nes --map-image out.png [--map-image-zoom 2] --screenshot shot.png`.
+
 File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
 the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first
 (Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the

@@ -401,6 +401,68 @@ bool EditorApp::checkKeyExitTiles(int id, std::vector<LintIssue>* issues) {
     return errors == 0;
 }
 
+// The room as the editor shows it: `main` with the see-through parts blended in (objects the game hides, blocks that
+// disappear or appear, exits keys/detonators hide). img: with sprites, bg: background only.
+void EditorApp::composeRoomImage(const Room& r, const RoomRender& main, const RoomRender& special, const RoomRender& exitShown,
+                                 const RoomRender& exitHidden, bool ghosts, bool hiddenSeeThrough, std::vector<std::uint32_t>& img,
+                                 std::vector<std::uint32_t>& bg) const {
+    img = main.image;
+    if (hiddenSeeThrough && !main.allObjectsImage.empty()) {
+        // Objects the game hides on entry: blend them in at half strength, only inside their boxes
+        // (elsewhere the two runs can differ slightly, e.g. enemies that took another step).
+        for (std::size_t k = 0; k < r.sprites.size(); ++k) {
+            if (!(main.hiddenObjects & (1u << k))) continue;
+            const Sprite& s = r.sprites[k];
+            const Vec2 o = iso_.objectBoxOrigin(r.size, s.xy & 0x0F, s.xy >> 4, s.dirZ & 0x0F);
+            for (int y = std::max(0, static_cast<int>(o.y) - 2); y < std::min(240, static_cast<int>(o.y) + 34); ++y)
+                for (int x = std::max(0, static_cast<int>(o.x) - 2); x < std::min(256, static_cast<int>(o.x) + 18); ++x) {
+                    const std::size_t i = static_cast<std::size_t>(y * 256 + x);
+                    const std::uint32_t a = img[i], b = main.allObjectsImage[i];
+                    if (a == b) continue;
+                    img[i] = (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
+                }
+        }
+    }
+    bg = main.background;
+    if (ghosts && special.ok) {
+        // Disappearing/appearing special blocks at half strength: blend with the variant render
+        // inside the outlines of those blocks.
+        std::vector<std::array<Vec2, 6>> hexes;
+        for (const auto& b : r.specials)
+            if ((b.type & 7) == kSpecialDisappearing || (b.type & 7) == kSpecialAppearing)
+                hexes.push_back(iso_.blockHexagon(r.size, b.xy & 0x0F, b.xy >> 4, b.z));
+        auto blend = [](std::uint32_t a, std::uint32_t b) {
+            return (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
+        };
+        for (int y = 0; y < 240; ++y)
+            for (int x = 0; x < 256; ++x) {
+                const std::size_t i = static_cast<std::size_t>(y * 256 + x);
+                if (img[i] == special.image[i] && bg[i] == special.background[i]) continue;
+                const Vec2 p{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
+                bool inside = false;
+                for (const auto& h : hexes)
+                    if (pointInPolygon(h.data(), 6, p)) {
+                        inside = true;
+                        break;
+                    }
+                if (!inside) continue;
+                img[i] = blend(img[i], special.image[i]);
+                bg[i] = blend(bg[i], special.background[i]);
+            }
+    }
+    if (hiddenSeeThrough && exitShown.ok && exitHidden.ok) {
+        // Exits keys/detonators/staff pieces hide: half open, half closed wherever they differ.
+        auto blend = [](std::uint32_t a, std::uint32_t b) {
+            return (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
+        };
+        for (std::size_t i = 0; i < img.size(); ++i) {
+            if (exitShown.background[i] != exitHidden.background[i])
+                bg[i] = blend(exitShown.background[i], exitHidden.background[i]);
+            if (exitShown.image[i] != exitHidden.image[i]) img[i] = blend(exitShown.image[i], exitHidden.image[i]);
+        }
+    }
+}
+
 void EditorApp::uploadTextures() {
     auto make = [&](SDL_Texture*& t, int w, int h) {
         if (!t) {
@@ -411,63 +473,9 @@ void EditorApp::uploadTextures() {
     make(roomTex_, 256, 240);
     make(bgTex_, 256, 240);
     if (render_.ok) {
-        std::vector<std::uint32_t> img = render_.image;
-        if (showHiddenObjects_ && !render_.allObjectsImage.empty()) {
-            // Objects the game hides on entry: blend them in at half strength, only inside their boxes
-            // (elsewhere the two runs can differ slightly, e.g. enemies that took another step).
-            const Room& r = doc_.bank().room(current_);
-            for (std::size_t k = 0; k < r.sprites.size(); ++k) {
-                if (!(render_.hiddenObjects & (1u << k))) continue;
-                const Sprite& s = r.sprites[k];
-                const Vec2 o = iso_.objectBoxOrigin(r.size, s.xy & 0x0F, s.xy >> 4, s.dirZ & 0x0F);
-                for (int y = std::max(0, static_cast<int>(o.y) - 2); y < std::min(240, static_cast<int>(o.y) + 34); ++y)
-                    for (int x = std::max(0, static_cast<int>(o.x) - 2); x < std::min(256, static_cast<int>(o.x) + 18); ++x) {
-                        const std::size_t i = static_cast<std::size_t>(y * 256 + x);
-                        const std::uint32_t a = img[i], b = render_.allObjectsImage[i];
-                        if (a == b) continue;
-                        img[i] = (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
-                    }
-            }
-        }
-        std::vector<std::uint32_t> bg = render_.background;
-        if (showSpecialGhosts_ && specialVariant_.ok) {
-            // Disappearing/appearing special blocks at half strength: blend with the variant render
-            // inside the outlines of those blocks.
-            const Room& r = doc_.bank().room(current_);
-            std::vector<std::array<Vec2, 6>> hexes;
-            for (const auto& b : r.specials)
-                if ((b.type & 7) == kSpecialDisappearing || (b.type & 7) == kSpecialAppearing)
-                    hexes.push_back(iso_.blockHexagon(r.size, b.xy & 0x0F, b.xy >> 4, b.z));
-            auto blend = [](std::uint32_t a, std::uint32_t b) {
-                return (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
-            };
-            for (int y = 0; y < 240; ++y)
-                for (int x = 0; x < 256; ++x) {
-                    const std::size_t i = static_cast<std::size_t>(y * 256 + x);
-                    if (img[i] == specialVariant_.image[i] && bg[i] == specialVariant_.background[i]) continue;
-                    const Vec2 p{static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f};
-                    bool inside = false;
-                    for (const auto& h : hexes)
-                        if (pointInPolygon(h.data(), 6, p)) {
-                            inside = true;
-                            break;
-                        }
-                    if (!inside) continue;
-                    img[i] = blend(img[i], specialVariant_.image[i]);
-                    bg[i] = blend(bg[i], specialVariant_.background[i]);
-                }
-        }
-        if (showHiddenObjects_ && exitShown_.ok && exitHidden_.ok) {
-            // Exits keys/detonators/staff pieces hide: half open, half closed wherever they differ.
-            auto blend = [](std::uint32_t a, std::uint32_t b) {
-                return (((a & 0xFEFEFEFEu) >> 1) + ((b & 0xFEFEFEFEu) >> 1)) | 0xFF000000u;
-            };
-            for (std::size_t i = 0; i < img.size(); ++i) {
-                if (exitShown_.background[i] != exitHidden_.background[i])
-                    bg[i] = blend(exitShown_.background[i], exitHidden_.background[i]);
-                if (exitShown_.image[i] != exitHidden_.image[i]) img[i] = blend(exitShown_.image[i], exitHidden_.image[i]);
-            }
-        }
+        std::vector<std::uint32_t> img, bg;
+        composeRoomImage(doc_.bank().room(current_), render_, specialVariant_, exitShown_, exitHidden_, showSpecialGhosts_,
+                         showHiddenObjects_, img, bg);
         SDL_UpdateTexture(roomTex_, nullptr, img.data(), 256 * 4);
         SDL_UpdateTexture(bgTex_, nullptr, bg.data(), 256 * 4);
     }
@@ -583,6 +591,11 @@ void EditorApp::frame() {
         drawDemosWindow();
         drawTextWindow();
         drawExtrasWindow();
+        drawMapImageWindow();
+        if (!pendingMapImage_.empty()) {
+            exportMapImageNow(pendingMapImage_, pendingMapImageZoom_);
+            pendingMapImage_.clear();
+        }
         drawDemoImportPopup();
         commitWork();
         drawWorldMap();    // may open another room
@@ -771,6 +784,9 @@ void EditorApp::drawMenuBar() {
             pathAction_ = PathAction::ImportJson;
             openPathPopup_ = true;
         }
+        if (ImGui::MenuItem("Export rooms as an image...", nullptr, false, loaded_)) openMapImageWindow();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip))
+            ImGui::SetTooltip("A PNG of every room, laid out the way the exits link them (an \"exploded\" map of the game).");
         ImGui::Separator();
         if (ImGui::MenuItem("Clear all room data...", nullptr, false, loaded_)) openClearPopup_ = true;
         ImGui::Separator();

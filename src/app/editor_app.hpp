@@ -84,6 +84,12 @@ public:
     void setMapEdit(bool on);
     void setMapZoomLevel(int index) { mapZoom_ = index < 0 ? 0 : index >= mapZoomCount() ? mapZoomCount() - 1 : index; }
     void openRuleLists() { showExitRules_ = showObjectRules_ = true; }  // enters route editing once a climber is selected
+    // For screenshots/tests: File > Export rooms as an image, run to the end in the next frame.
+    void requestMapImage(const std::string& path, int zoom) {
+        pendingMapImage_ = path;
+        pendingMapImageZoom_ = zoom;
+    }
+    void openMapImageWindow();
 
 private:
     enum class Kind { None, Block, Special, Object, Arrival };  // Arrival: Shadax (one-way teleporter), index = table entry
@@ -223,6 +229,9 @@ private:
     void pasteRoomFromClipboard();
 
     void uploadTextures();
+    void composeRoomImage(const Room& r, const RoomRender& main, const RoomRender& special, const RoomRender& exitShown,
+                          const RoomRender& exitHidden, bool ghosts, bool hiddenSeeThrough, std::vector<std::uint32_t>& img,
+                          std::vector<std::uint32_t>& bg) const;
     void updateChrTexture();
     void goBack();
     void goForward();
@@ -298,6 +307,7 @@ private:
     void drawObjectShadow(ImDrawList* dl, Vec2 origin, float zoom, const Sprite& s);
     void drawSpecialIndicators(ImDrawList* dl, Vec2 origin, float zoom);
     void renderSpecialVariant();
+    RoomRender specialVariantOf(int id);  // the room with disappearing/appearing blocks swapped (empty: none)
 
     // wall-climber routes (editor_routes.cpp). Routes are global (bank 3), edited in workRoutes_
     // like work_ and committed with it.
@@ -410,6 +420,7 @@ private:
     void drawObjectTriggersSection();
     void drawObjectTriggerNote(int index);
     void renderExitVariant();
+    void exitVariantsOf(int id, RoomRender& shown, RoomRender& hidden);  // conditional exits all open / all closed
     void syncTriggersWithObjects();  // rules follow moved/removed objects; detonator pairs
     void askConfirm(std::string text, std::function<void()> action);
     void drawConfirmPopup();
@@ -437,6 +448,34 @@ private:
     bool showSpecialGhosts_ = true;   // disappearing/appearing special blocks drawn see-through
     bool showHiddenObjects_ = true;   // draw objects the game hides until a key/detonator/staff event, see-through
     bool warnDuplicateItems_ = true;   // persisted in the user's settings
+
+    // File > Export rooms as an image (editor_mapimage.cpp)
+    struct MapImageOptions {
+        bool sprites = true, indicators = true, shadows = true, specialGhosts = true, hiddenSeeThrough = true, lockedOpen = true;
+        bool roomIds = true, links = true;
+        int zoom = 1, spacing = 1;  // spacing: extra blocks between linked rooms at least (more where needed)
+    };
+    struct MapImageRoom {
+        std::vector<std::uint32_t> pixels;  // 256x240 as the room view shows it (empty: not rendered)
+        std::uint32_t backdrop = 0;
+        std::vector<std::uint8_t> inside;   // 0: backdrop reached from the edge (left out of the picture)
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0; // what is not backdrop (inclusive)
+    };
+    bool showMapImage_ = false;
+    MapImageOptions mapImg_;
+    char mapImgPath_[1024] = "";
+    bool mapImgRunning_ = false, mapImgWriting_ = false, mapImgError_ = false;
+    int mapImgNext_ = 0;
+    unsigned mapImgVersion_ = 0;
+    std::vector<MapImageRoom> mapImgRooms_;  // by room ID
+    std::string mapImgResult_;
+    std::string pendingMapImage_;
+    int pendingMapImageZoom_ = 1;
+    void drawMapImageWindow();
+    void startMapImage();
+    bool stepMapImage(double budgetMs);
+    bool writeMapImage(std::string* message);
+    void exportMapImageNow(const std::string& path, int zoom);
     std::string duplicateMessage_;
     bool openDuplicatePopup_ = false;
     std::string settingsPath_;
