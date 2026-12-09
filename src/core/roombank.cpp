@@ -72,10 +72,61 @@ std::size_t RoomBank::usedBytes() const {
     return n;
 }
 
+std::vector<std::string> RoomBank::tablesNotFound() const {
+    std::vector<std::string> out;
+    if (!creditsLoaded) out.emplace_back("credit checkpoints");
+    if (!routes.loaded) out.emplace_back("climber routes");
+    if (!triggers.loaded) out.emplace_back("key/detonator rules");
+    if (!demos.loaded) out.emplace_back("gameplay demos");
+    if (!teleporters.loaded) out.emplace_back("teleporters");
+    if (!texts.loaded) out.emplace_back("texts");
+    if (!extras.valuesOk) out.emplace_back("lives and potions");
+    if (!extras.palettesOk) out.emplace_back("palettes");
+    if (!extras.presentsOk) out.emplace_back("title logo");
+    if (!extras.cheatOk) out.emplace_back("cheat code");
+    return out;
+}
+
 bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     using L = RoomBankLayout;
     const int bank = Rom::kRoomBank;
     out = RoomBank{};
+
+    // The game must read the rooms where the editor writes them: the pointer tables at $8000/$80FD (used at
+    // $FECC/$FED1, which never move), and the region ending where the intro room starts: bank 0
+    // sub_A73E_load_intro_room (LDA #<$E56F, STA $16, LDA #>$E56F, STA $17), looked for in the whole bank
+    // because other code may have moved it. A ROM whose code differs there is refused rather than written over.
+    {
+        const bool ptrs = rom.read(bank, 0xFECC) == 0xBD && rom.read16(bank, 0xFECD) == L::kPtrLo &&
+                          rom.read(bank, 0xFED1) == 0xBD && rom.read16(bank, 0xFED2) == L::kPtrHi;
+        const u8 introLoader[] = {0xA9, lo(L::kRegionEnd), 0x85, 0x16, 0xA9, hi(L::kRegionEnd), 0x85, 0x17};
+        bool end = false;
+        long introAt = -1;  // where this ROM's loader has the intro room, for the message
+        for (unsigned a = 0x8000; !end && a + sizeof introLoader <= 0x10000; ++a) {
+            end = true;
+            for (unsigned k = 0; k < sizeof introLoader; ++k) {
+                const u8 v = rom.read(0, static_cast<u16>(a + k));
+                if (v == introLoader[k]) continue;
+                end = false;
+                if (k != 1 && k != 5) break;  // the operands may differ
+            }
+            if (!end && introAt < 0 && rom.read(0, static_cast<u16>(a)) == 0xA9 && rom.read(0, static_cast<u16>(a + 2)) == 0x85 &&
+                rom.read(0, static_cast<u16>(a + 3)) == 0x16 && rom.read(0, static_cast<u16>(a + 4)) == 0xA9 &&
+                rom.read(0, static_cast<u16>(a + 6)) == 0x85 && rom.read(0, static_cast<u16>(a + 7)) == 0x17)
+                introAt = rom.read(0, static_cast<u16>(a + 1)) | (rom.read(0, static_cast<u16>(a + 5)) << 8);
+        }
+        if (!ptrs || !end) {
+            if (error)
+                *error = std::string("the room data is not where the original game has it (") +
+                         (!ptrs ? "the room pointer code at bank 3 $FECC differs"
+                                : "the intro room is " + (introAt >= 0 ? "at " + hex4(static_cast<unsigned>(introAt)) : std::string("not found")) +
+                                      ", the original game has it at " + hex4(L::kRegionEnd) + " in bank 3, where the rooms end") +
+                         "). This ROM's code was changed, so the editor does not open it: rooms written into it would "
+                         "overwrite other data. If it was built from a disassembly, open that folder instead (File > Open "
+                         "disassembly folder)";
+            return false;
+        }
+    }
 
     std::array<u16, L::kRoomCount> ptr{};
     std::map<u16, int> addrToIndex;  // sorted by address
@@ -122,7 +173,8 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     }
     for (int i = 0; i < L::kRoomCount; ++i)
         out.idToRoom[static_cast<std::size_t>(i)] = addrToIndex.at(ptr[static_cast<std::size_t>(i)]);
-    out.credits = readCreditTable(rom);
+    out.creditsLoaded = creditTableFound(rom);
+    if (out.creditsLoaded) out.credits = readCreditTable(rom);
     out.routes = readClimberRoutes(rom);
     out.triggers = readTriggerTables(rom);
     out.demos = readDemos(rom);
@@ -179,7 +231,7 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
     writeTeleporters(rom, bank.teleporters, nullptr);
     for (std::size_t i = 0; i < L::capacity(); ++i)
         rom.write(b, static_cast<u16>(L::kRegionStart + i), i < blob.size() ? blob[i] : 0xFF);
-    writeCreditTable(rom, bank.credits);
+    if (bank.creditsLoaded) writeCreditTable(rom, bank.credits);
     for (int i = 0; i < L::kRoomCount; ++i) {
         const auto a = static_cast<u16>(roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])]);
         rom.write(b, static_cast<u16>(L::kPtrLo + i), static_cast<u8>(a & 0xFF));

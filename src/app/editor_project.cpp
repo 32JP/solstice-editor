@@ -58,7 +58,7 @@ bool EditorApp::openProject(const std::string& dir) {
     projectLoad_ = ProjectLoad::None;
     projectCheckTime_ = ImGui::GetCurrentContext() ? ImGui::GetTime() : 0;
     setStatus("Opened the disassembly in " + dir + " (assembled). Save (Ctrl+S) writes your edits into its .asm files." +
-              movedNote());
+              movedNote() + tablesNote());
     savingBlocked();
     return true;
 }
@@ -73,6 +73,21 @@ std::string EditorApp::movedNote() const {
         }
     return " Code changes moved " + std::to_string(projectMoved_.size()) + " labels (e.g. " + example +
            "): the editor finds its tables by label.";
+}
+
+std::string EditorApp::tablesNote() const {
+    const std::vector<std::string> missing = doc_.bank().tablesNotFound();
+    if (missing.empty()) return {};
+    std::string list;
+    for (std::size_t i = 0; i < missing.size(); ++i)
+        list += (i == 0 ? "" : i + 1 == missing.size() ? " and " : ", ") + missing[i];
+    const bool one = missing.size() == 1;
+    std::string s = " The code that uses the " + list + " is not where the original game has it, so the editor leaves " +
+                    (one ? "that table" : "those tables") + " alone: not shown correctly, not saved.";
+    if (projectDir_.empty())
+        s += " If this ROM was built from a changed disassembly, open that folder instead (File > Open disassembly "
+             "folder): its labels tell the editor where everything moved.";
+    return s;
 }
 
 bool EditorApp::savingBlocked() {
@@ -132,7 +147,7 @@ void EditorApp::applyProjectBuild(const std::string& dir, ProjectBuildResult&& r
     projectMoved_ = std::move(r.build.moved);
     const bool kept = kind == ProjectLoad::Reload && doc_.dirty();
     setStatus("Assembled the disassembly again" + std::string(kept ? "; your unsaved edits are kept on top of it." : ".") +
-              movedNote());
+              movedNote() + tablesNote());
     savingBlocked();
 }
 

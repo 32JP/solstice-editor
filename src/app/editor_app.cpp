@@ -71,6 +71,7 @@ bool EditorApp::openRom(const std::string& path) {
     projectDir_.clear();
     projectMoved_.clear();
     projectLabels_.clear();
+    if (const std::string note = tablesNote(); !note.empty()) setStatus(status_ + (status_.empty() || status_.back() == '.' ? "" : ".") + note, true);
     return true;
 }
 

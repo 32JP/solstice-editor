@@ -107,7 +107,7 @@ Rom Document::buildBase() const {
 
 bool Document::rebuild(std::string* error, std::string* notice) {
     syncTeleporterTable(bank_, bank_.teleporters);  // likewise
-    syncCreditTable(bank_);  // checkpoints follow the placed credits (derived data, no undo step)
+    if (bank_.creditsLoaded) syncCreditTable(bank_);  // checkpoints follow the placed credits (derived data, no undo step)
     const Rom base = buildBase();
     Rom out = base;
     if (!encodeRoomBank(bank_, out, error)) {
@@ -159,9 +159,15 @@ bool Document::importJson(const std::string& path, std::string* error) {
     }
     try {
         RoomBank b = roomBankFromJson(nlohmann::json::parse(f));
-        if (!b.routes.loaded) b.routes = bank_.routes;  // older exports: keep the current routes
-        if (!b.triggers.loaded) b.triggers = bank_.triggers;
-        if (!b.demos.loaded) b.demos = bank_.demos;
+        // Older exports: keep the current tables. Also when this ROM's own table was not found (its code
+        // moved): it must not be written.
+        if (!b.routes.loaded || !bank_.routes.loaded) b.routes = bank_.routes;
+        if (!b.triggers.loaded || !bank_.triggers.loaded) b.triggers = bank_.triggers;
+        if (!b.demos.loaded || !bank_.demos.loaded) b.demos = bank_.demos;
+        if (!b.creditsLoaded || !bank_.creditsLoaded) {
+            b.credits = bank_.credits;
+            b.creditsLoaded = bank_.creditsLoaded;
+        }
         {
             // Text: the contents from the file, where (and what shares what) from this ROM.
             const GameTexts& in = b.texts;

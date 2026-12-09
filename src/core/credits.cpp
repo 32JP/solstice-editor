@@ -17,6 +17,14 @@ CreditTable readCreditTable(const Rom& rom) {
     return t;
 }
 
+bool creditTableFound(const Rom& rom) {
+    auto op = [&](u16 originalPc, int offset) {
+        const u16 pc = addrOfVerified(0, originalPc);
+        return rom.read(0, pc) == 0xBD && rom.read16(0, static_cast<u16>(pc + 1)) == static_cast<u16>(kCreditTableAddr + offset);
+    };
+    return op(0x95E6, 0) && op(0x95EB, 1) && op(0x95F3, 2) && op(0x95FB, 3);
+}
+
 void writeCreditTable(Rom& rom, const CreditTable& table) {
     for (int i = 0; i < kCreditCount; ++i) {
         const u16 a = static_cast<u16>(kCreditTableAddr + i * 4);

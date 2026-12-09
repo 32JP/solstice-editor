@@ -156,6 +156,7 @@ private:
     bool saveProject();         // Ctrl+S with a project: export into it
     bool savingBlocked();          // an uncertain table address (core/layout.hpp): sets the status
     std::string movedNote() const;  // " Code changes moved N labels ..." or ""
+    std::string tablesNote() const;  // " The code that uses the credit checkpoints ... is not where ..." or ""
     void drawProjectPopup();
     bool optimizeTiles();                     // current room ran out of CHR tiles: try shared tiles
     bool checkKeyExitTiles(int id, std::vector<LintIssue>* issues);  // applies the key-exit fix if needed

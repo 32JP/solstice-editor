@@ -42,6 +42,7 @@ struct RoomBank {
     std::vector<Chunk> layout;
     // Credit checkpoint table (bank 0 tbl_9674_credit_checkpoints), kept with the rooms because it follows them.
     CreditTable credits{};
+    bool creditsLoaded = false;  // false: the code using the table was not found (it moved), never written
     // Wall-climber waypoint routes (bank 3, right after the room data region).
     ClimberRoutes routes;
     // Exits/objects hidden by keys, detonators and staff pieces (bank 0 tables and check operands).
@@ -60,6 +61,11 @@ struct RoomBank {
     }
     // IDs that share the same room body as `id` (including itself).
     std::vector<int> aliasesOf(int id) const;
+
+    // The game tables found in a ROM but not read or written because the code using them is not where the
+    // original game has it ("credit checkpoints", ...). Empty for the original game and for a disassembly
+    // opened as a project (its labels say where everything went).
+    std::vector<std::string> tablesNotFound() const;
 
     // Drops unreferenced raw chunks (reclaims their bytes on the next encode).
     std::size_t dropRawChunks();

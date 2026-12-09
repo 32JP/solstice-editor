@@ -27,6 +27,10 @@ using CreditTable = std::array<CreditCheckpoint, kCreditCount>;
 
 CreditTable readCreditTable(const Rom& rom);
 void writeCreditTable(Rom& rom, const CreditTable& table);
+// True when the code that reads the table ($95E6-$95FB, LDA tbl_9674_credit_checkpoints + n,X) uses it
+// where the editor expects it. False for a ROM whose code moved (a hack opened without its disassembly):
+// then the table is neither read nor written.
+bool creditTableFound(const Rom& rom);
 
 struct CreditPlacement {
     int credit;  // 0-7

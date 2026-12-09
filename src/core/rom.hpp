@@ -26,8 +26,10 @@ public:
         return static_cast<u16>(read(bank, addr) | (read(bank, static_cast<u16>(addr + 1)) << 8));
     }
 
+    // An address below $8000 (a pointer read from a ROM whose code is not the original game's) wraps into
+    // the bank instead of reading outside it.
     std::size_t offset(int bank, u16 addr) const {
-        return kHeaderSize + static_cast<std::size_t>(bank) * kBankSize + (addr - 0x8000u);
+        return kHeaderSize + static_cast<std::size_t>(bank & (kBankCount - 1)) * kBankSize + (addr & 0x7FFFu);
     }
 
     const std::vector<u8>& bytes() const { return data_; }

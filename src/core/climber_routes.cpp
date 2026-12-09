@@ -208,15 +208,26 @@ void followClimberTerrain(RouteSimulation& sim, const Room& room, int startZ) {
 ClimberRoutes readClimberRoutes(const Rom& rom) {
     const int b = Rom::kRoomBank;
     ClimberRoutes out;
+    // The climber code ($E5F5/$E5FA, LDA tbl_E648_climber_route_lo/hi,Y) must use the tables where they are
+    // expected, and every route must lie in the pool; otherwise (code moved, a hack opened without its
+    // disassembly) the routes are left alone.
+    auto op = [&](u16 originalPc, u16 table) {
+        const u16 pc = addrOfVerified(b, originalPc);
+        return rom.read(b, pc) == 0xB9 && rom.read16(b, static_cast<u16>(pc + 1)) == table;
+    };
+    if (!op(0xE5F5, kRoutePtrLo) || !op(0xE5FA, kRoutePtrHi)) return ClimberRoutes{};
+    const u16 poolStart = kRoutePoolStart, poolEnd = kRoutePoolEnd;
     std::map<u16, int> bodyAt;
     for (int r = 0; r < kRouteCount; ++r) {
         const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(kRoutePtrLo + r)) |
                                           (rom.read(b, static_cast<u16>(kRoutePtrHi + r)) << 8));
+        if (addr < poolStart || addr >= poolEnd) return ClimberRoutes{};
         auto it = bodyAt.find(addr);
         if (it == bodyAt.end()) {
             std::vector<RouteEntry> body;
-            for (int k = 0; k < 64; ++k) {
-                const u8 v = rom.read(b, static_cast<u16>(addr + k));
+            for (u16 a = addr;; ++a) {
+                if (a >= poolEnd) return ClimberRoutes{};  // no $FF before the pool ends
+                const u8 v = rom.read(b, a);
                 if (v == 0xFF) break;
                 body.push_back(decodeRouteEntry(v));
             }

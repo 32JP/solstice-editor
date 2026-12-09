@@ -123,8 +123,10 @@ json toJson(const RoomBank& bank) {
     j["rooms"] = json::array();
     for (const auto& r : bank.rooms) j["rooms"].push_back(toJson(r));
     j["idToRoom"] = bank.idToRoom;
-    j["credits"] = json::array();
-    for (const auto& c : bank.credits) j["credits"].push_back({c.room, c.x, c.y, c.z});
+    if (bank.creditsLoaded) {
+        j["credits"] = json::array();
+        for (const auto& c : bank.credits) j["credits"].push_back({c.room, c.x, c.y, c.z});
+    }
     if (bank.routes.loaded) {
         json jr;
         jr["routeToBody"] = bank.routes.routeToBody;
@@ -227,6 +229,7 @@ RoomBank roomBankFromJson(const json& j) {
         const auto& jc = j.at("credits");
         for (std::size_t i = 0; i < b.credits.size() && i < jc.size(); ++i)
             b.credits[i] = {jc[i].at(0).get<u8>(), jc[i].at(1).get<u8>(), jc[i].at(2).get<u8>(), jc[i].at(3).get<u8>()};
+        b.creditsLoaded = true;
     }
     if (j.contains("climberRoutes")) {
         const auto& jr = j.at("climberRoutes");

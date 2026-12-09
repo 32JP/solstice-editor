@@ -249,6 +249,15 @@ and that ROM is what you edit; the title says "(disassembly)". In this mode:
 `core/asm_project.*`, `core/layout.*`, `app/editor_project.cpp`, `tests/asm_project_test.cpp`, `tests/layout_test.cpp`
 (code moved in banks 0-2: same data, same renders, same demo, fixes applied, an edit saved back).
 
+A plain `.nes` file has no labels, so the editor looks for its tables at the original game's addresses. For a ROM
+whose code moved (built from a changed disassembly, or another hack) it first checks that the game's code really
+uses each table there (the credit checkpoints, climber routes, key/detonator rules, demos, teleporters, texts and
+the Extras groups); a table whose code differs is neither shown correctly nor written, and on opening the status
+bar lists those tables and suggests File > Open disassembly folder instead. A ROM whose room data does not end
+where the original's does (the intro room at bank 3 `$E56F`, found through the loader that uses it) or whose room
+pointer code at `$FECC` differs is not opened at all, with the same advice, because saving rooms into it would
+overwrite other data. An unchanged ROM of this kind is saved byte for byte. `tests/moved_code_test.cpp`.
+
 File > Export rooms as an image writes PNG "exploded views": one image per floor (rooms linked by side exits), every
 room as the room view draws it, laid out like the world map with space at every linked wall ("Space between rooms" is
 the least, 0-12 blocks; walls get wider wherever rooms or labels would otherwise come within 3 pixels of each other, and
