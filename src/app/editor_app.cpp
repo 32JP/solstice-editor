@@ -696,7 +696,10 @@ void EditorApp::handleShortcuts() {
     if (ImGui::IsKeyPressed(ImGuiKey_B)) setTool(Tool::AddBlock);
     if (ImGui::IsKeyPressed(ImGuiKey_N)) setTool(Tool::AddSpecial);
     if (ImGui::IsKeyPressed(ImGuiKey_J)) setTool(Tool::AddObject);
-    if (ImGui::IsKeyPressed(ImGuiKey_I)) showIndicators_ = !showIndicators_;
+    if (ImGui::IsKeyPressed(ImGuiKey_I)) {  // all off, or back to the ones chosen under View > Object indicators
+        showIndicators_ = !showIndicators_;
+        saveSettings();
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_R) && selectedIsClimber()) {
         if (tool_ == Tool::EditRoute) setTool(Tool::SelectObjects);
         else enterRouteMode();
@@ -852,7 +855,15 @@ void EditorApp::drawMenuBar() {
         ImGui::MenuItem("Show sprites", "H", &showSprites_);
         ImGui::MenuItem("Floor grid", "G", &showGrid_);
         ImGui::MenuItem("Outline all blocks", "O", &showAllOutlines_);
-        if (ImGui::MenuItem("Object indicators", "I", &showIndicators_)) saveSettings();
+        if (ImGui::BeginMenu("Object indicators")) {
+            if (ImGui::MenuItem("Show indicators", "I", &showIndicators_)) saveSettings();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Off: none of the ones below (I turns them back on as they were).");
+            ImGui::Separator();
+            ImGui::BeginDisabled(!showIndicators_);
+            indicatorMenuItems(indicators_, true);
+            ImGui::EndDisabled();
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Object shadows", nullptr, &showShadows_)) saveSettings();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Editor only: a shadow under objects that are above the floor or a block.");
         if (ImGui::MenuItem("Disappearing/appearing blocks (see-through)", nullptr, &showSpecialGhosts_)) {
@@ -1391,8 +1402,9 @@ void EditorApp::drawCanvas() {
                         const Vec2 o = objectBox(i);
                         if (inside({o.x + 8, o.y + 16})) take({Kind::Object, i});
                     }
-                    for (const auto& a : arrivals())
-                        if (const Vec2 o = arrivalBox(a.entry); a.movable && inside({o.x + 8, o.y + 16})) take({Kind::Arrival, a.entry});
+                    if (roomIndicators().arrivals)
+                        for (const auto& a : arrivals())
+                            if (const Vec2 o = arrivalBox(a.entry); a.movable && inside({o.x + 8, o.y + 16})) take({Kind::Arrival, a.entry});
                 } else {
                     auto centre = [&](u8 xy, u8 bz) {
                         const Vec2 o = iso_.blockOrigin(work_.size, static_cast<float>(xy & 0x0F), static_cast<float>(xy >> 4),
@@ -1594,7 +1606,8 @@ void EditorApp::drawCanvas() {
         for (const Pick& sp : selection())
             if (sp.kind == Kind::Block || sp.kind == Kind::Special) poly(outlineOf(sp).data(), 6, kSelectCol, 2.f);
     }
-    if (showIndicators_ || tool_ == Tool::EditRoute) drawSpecialIndicators(dl, Vec2{origin.x, origin.y}, z);
+    drawing_ = roomIndicators();
+    if (drawing_.specials) drawSpecialIndicators(dl, Vec2{origin.x, origin.y}, z);
     drawArrivals(dl, Vec2{origin.x, origin.y}, z);
     drawObjectOverlays(dl, Vec2{origin.x, origin.y}, z);
 }

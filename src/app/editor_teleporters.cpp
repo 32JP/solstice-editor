@@ -203,7 +203,7 @@ void EditorApp::makePlayerTexture() {
 }
 
 void EditorApp::drawArrivals(ImDrawList* dl, Vec2 origin, float zoom) {
-    if (!showSprites_) return;
+    if (!showSprites_ || !drawing_.arrivals) return;
     int n = 0;
     for (const auto& a : arrivals()) {
         const TeleporterEntry& e = workTeleporters_.entries[static_cast<std::size_t>(a.entry)];
@@ -220,7 +220,7 @@ void EditorApp::drawArrivals(ImDrawList* dl, Vec2 origin, float zoom) {
         if (playerTex_)
             dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(playerTex_)), at,
                          ImVec2(at.x + kPlayerTexW * zoom, at.y + kPlayerTexH * zoom));
-        if (showIndicators_) {
+        {
             char text[32];
             std::snprintf(text, sizeof text, "from $%02X", a.from);
             const ImVec2 sz = ImGui::CalcTextSize(text);

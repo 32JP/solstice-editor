@@ -97,6 +97,72 @@ struct OffscreenList {
     }
 };
 
+// Text drawn into `dl` from vertex `first` on (labels: the glyphs with their background drawn just before them)
+// that overlaps one of the `fixed` rectangles (x0, y0, x1, y1) moves sideways, as little as frees it from those
+// and from the labels moved before it.
+void moveLabelsAside(ImDrawList& dl, int first, const std::vector<ImVec4>& fixed, float zoom) {
+    const ImVec2 white = ImGui::GetIO().Fonts->TexUvWhitePixel;
+    auto glyph = [&](int v) {
+        const ImVec2 uv = dl.VtxBuffer[v].uv;
+        return uv.x != white.x || uv.y != white.y;
+    };
+    auto hits = [](const ImVec4& a, const ImVec4& b) { return a.x < b.z && b.x < a.z && a.y < b.w && b.y < a.w; };
+    std::vector<ImVec4> placed;
+    const int end = dl.VtxBuffer.Size;
+    int groupStart = first;
+    for (int v = first; v < end;) {
+        if (!glyph(v)) {
+            ++v;
+            continue;
+        }
+        int t1 = v;
+        ImVec4 box(1e9f, 1e9f, -1e9f, -1e9f);
+        for (; t1 < end && glyph(t1); ++t1) {
+            const ImVec2 p = dl.VtxBuffer[t1].pos;
+            box = ImVec4(std::min(box.x, p.x), std::min(box.y, p.y), std::max(box.z, p.x), std::max(box.w, p.y));
+        }
+        // Its background: the vertices just before it that lie around it.
+        const float m = 5.f * zoom;
+        int g0 = v;
+        while (g0 > groupStart) {
+            const ImVec2 p = dl.VtxBuffer[g0 - 1].pos;
+            if (p.x < box.x - m || p.x > box.z + m || p.y < box.y - m || p.y > box.w + m) break;
+            --g0;
+        }
+        for (int k = g0; k < v; ++k) {
+            const ImVec2 p = dl.VtxBuffer[k].pos;
+            box = ImVec4(std::min(box.x, p.x), std::min(box.y, p.y), std::max(box.z, p.x), std::max(box.w, p.y));
+        }
+        auto blocked = [&](float dx) {
+            const ImVec4 b(box.x + dx, box.y, box.z + dx, box.w);
+            for (const ImVec4& f : fixed)
+                if (hits(b, f)) return true;
+            for (const ImVec4& f : placed)
+                if (hits(b, f)) return true;
+            return false;
+        };
+        if (std::any_of(fixed.begin(), fixed.end(), [&](const ImVec4& f) { return hits(box, f); })) {
+            float dx = 0;
+            for (float step = 2.f * zoom; step < 400.f * zoom; step += 2.f * zoom) {
+                if (!blocked(-step)) {
+                    dx = -step;
+                    break;
+                }
+                if (!blocked(step)) {
+                    dx = step;
+                    break;
+                }
+            }
+            for (int k = g0; k < t1; ++k) dl.VtxBuffer[k].pos.x += dx;
+            box.x += dx;
+            box.z += dx;
+        }
+        placed.push_back(box);
+        groupStart = t1;
+        v = t1;
+    }
+}
+
 }  // namespace
 
 void EditorApp::openMapImageWindow() {
@@ -104,6 +170,7 @@ void EditorApp::openMapImageWindow() {
         // Start from what the room view shows.
         mapImg_.sprites = showSprites_;
         mapImg_.indicators = showIndicators_;
+        mapImg_.which = indicators_;
         mapImg_.shadows = showShadows_;
         mapImg_.specialGhosts = showSpecialGhosts_;
         mapImg_.hiddenSeeThrough = showHiddenObjects_;
@@ -155,11 +222,26 @@ bool EditorApp::stepMapImage(double budgetMs) {
             out.pixels = mapImg_.sprites ? std::move(img) : std::move(bg);
             out.backdrop = emu::Nes::colorRgba(main.ppu.palette[0]);
             // Only the backdrop around the room is left out: black inside it (dark floor tiles, openings) stays.
+            // The floor (with its front edges) always stays, even where it has the backdrop colour (a black palette).
             out.inside.assign(static_cast<std::size_t>(kImgW * kImgH), 1);
+            std::vector<std::uint8_t> floor(static_cast<std::size_t>(kImgW * kImgH), 0);
+            {
+                const u8 size = bank.room(id).size;
+                const RoomDims d = iso_.dims(size);
+                const float lo = static_cast<float>(d.y - 1), hi = static_cast<float>(d.x - 1);
+                const auto back = iso_.cellDiamond(size, 0, 0, -1), front = iso_.cellDiamond(size, lo, hi, -1);
+                const auto left = iso_.cellDiamond(size, 0, hi, -1), right = iso_.cellDiamond(size, lo, 0, -1);
+                const Vec2 poly[6] = {back[0], right[1], {right[1].x, right[1].y + 8}, {front[2].x, front[2].y + 8},
+                                      {left[3].x, left[3].y + 8}, left[3]};
+                for (int y = 0; y < kImgH; ++y)
+                    for (int x = 0; x < kImgW; ++x)
+                        if (pointInPolygon(poly, 6, {static_cast<float>(x) + 0.5f, static_cast<float>(y) + 0.5f}))
+                            floor[static_cast<std::size_t>(y * kImgW + x)] = 1;
+            }
             std::vector<int> todo;
             auto visit = [&](int x, int y) {
                 const std::size_t i = static_cast<std::size_t>(y * kImgW + x);
-                if (!out.inside[i] || out.pixels[i] != out.backdrop) return;
+                if (!out.inside[i] || floor[i] || out.pixels[i] != out.backdrop) return;
                 out.inside[i] = 0;
                 todo.push_back(static_cast<int>(i));
             };
@@ -389,7 +471,19 @@ bool EditorApp::writeMapImage(std::string* message) {
                     const float ha = static_cast<float>(a.hi) + static_cast<float>(xa.hi) + static_cast<float>(xa.lenHi) / 2.f;
                     const float lb = static_cast<float>(b->lo) + static_cast<float>(xb.lo) + static_cast<float>(xb.lenLo) / 2.f;
                     const float hb = static_cast<float>(b->hi) + static_cast<float>(xb.hi) + static_cast<float>(xb.lenHi) / 2.f;
-                    const float za = static_cast<float>(e.position >> 3), zb = static_cast<float>((mutual ? eb.position : e.position) >> 3);
+                    // Exits higher than Shadax can reach are not in the picture: drawn at the highest he can.
+                    const int zia = std::min(e.position >> 3, kMaxExitZ), zib = std::min((mutual ? eb.position : e.position) >> 3, kMaxExitZ);
+                    const float za = static_cast<float>(zia), zb = static_cast<float>(zib);
+                    // Rooms right next to each other with the exits at different heights: no line (it would be a
+                    // short slope between the two walls that points at neither).
+                    if (zia != zib) {
+                        int wall = 0;  // half blocks between the two rooms' walls
+                        if (s == ExitSide::NE) wall = a.hi - (b->hi + b->lenHi);
+                        else if (s == ExitSide::SW) wall = b->hi - (a.hi + a.lenHi);
+                        else if (s == ExitSide::NW) wall = a.lo - (b->lo + b->lenLo);
+                        else wall = b->lo - (a.lo + a.lenLo);
+                        if (mapImg_.hideShortSteps && wall >= 0 && wall <= 2 + mapImg_.spacing * 2 + 4) continue;
+                    }
                     // A point on the floor (half blocks, `level` block levels up).
                     std::vector<ImVec2> pts;
                     auto add = [&](float lo, float hi, float level) {
@@ -440,8 +534,23 @@ bool EditorApp::writeMapImage(std::string* message) {
             const Room savedWork = work_;
             const int savedCurrent = current_;
             const Tool savedTool = tool_;
+            const IndicatorOptions savedDrawing = drawing_;
             tool_ = Tool::SelectBlocks;  // no route being edited
+            drawing_ = mapImg_.which;
+            drawing_.arrivals = false;
+            // The room IDs and "to #xx" labels (drawn last) stay where they are; object labels that would be under
+            // one move aside.
+            std::vector<ImVec4> fixed;
+            for (std::size_t i = 0; i < rooms.size(); ++i) {
+                const auto t = picture(*rooms[i]);
+                for (const Label& l : shapes[static_cast<std::size_t>(rooms[i]->id)].labels) {
+                    const Rect b = l.box.moved(roomOff[i][0] + t[0], roomOff[i][1] + t[1]);
+                    const ImVec2 a = S(static_cast<float>(b.x0), static_cast<float>(b.y0)), c = S(static_cast<float>(b.x1), static_cast<float>(b.y1));
+                    fixed.push_back(ImVec4(a.x, a.y, c.x, c.y));
+                }
+            }
             for (std::size_t i : order) {
+                const int firstVertex = list.dl.VtxBuffer.Size;
                 const WorldMapRoom& m = *rooms[i];
                 current_ = m.id;
                 work_ = bank.room(m.id);
@@ -452,7 +561,7 @@ bool EditorApp::writeMapImage(std::string* message) {
                     for (const auto& sp : work_.sprites)
                         if (!isTriggeredDetonator(sp.id)) drawObjectShadow(&list.dl, org, zf, sp);
                 if (mapImg_.indicators) {
-                    drawSpecialIndicators(&list.dl, org, zf);
+                    if (drawing_.specials) drawSpecialIndicators(&list.dl, org, zf);
                     for (int k = 0; k < static_cast<int>(work_.sprites.size()); ++k) {
                         if (objectHiddenInEditor(k)) continue;
                         int lift = 0;  // objects at the same spot stack their labels
@@ -463,10 +572,12 @@ bool EditorApp::writeMapImage(std::string* message) {
                         }
                         drawObjectIndicator(&list.dl, org, zf, work_.sprites[static_cast<std::size_t>(k)], false, static_cast<float>(lift) * 6.0f);
                     }
+                    moveLabelsAside(list.dl, firstVertex, fixed, zf);
                 }
                 list.drawInto(px, w, h);  // one room at a time keeps the list small
             }
             work_ = savedWork;
+            drawing_ = savedDrawing;
             current_ = savedCurrent;
             tool_ = savedTool;
         }
@@ -559,20 +670,30 @@ void EditorApp::drawMapImageWindow() {
     const float width = 540.f;
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
     ImGui::TextUnformatted("One picture per floor (rooms linked by side exits), laid out the way the in-game map links "
-                           "its rooms, pulled apart so that no rooms or labels touch, with the lines between linked exits "
-                           "as straight as the space allows. Towers and shafts (three or more rooms linked by holes and "
+                           "its rooms, pulled apart so that no rooms or labels touch, with linked rooms kept next to each "
+                           "other. Towers and shafts (three or more rooms linked by holes and "
                            "ceilings) get a picture of their own. Placeholder rooms are left out.");
     ImGui::PopTextWrapPos();
     ImGui::BeginDisabled(mapImgRunning_);
     ImGui::SeparatorText("Show");
     ImGui::Checkbox("Show sprites", &mapImg_.sprites);
     ImGui::Checkbox("Object indicators", &mapImg_.indicators);
+    ImGui::Indent();
+    ImGui::BeginDisabled(!mapImg_.indicators);
+    indicatorMenuItems(mapImg_.which, false);
+    ImGui::EndDisabled();
+    ImGui::Unindent();
     ImGui::Checkbox("Object shadows", &mapImg_.shadows);
     ImGui::Checkbox("Disappearing/appearing blocks (see-through)", &mapImg_.specialGhosts);
     ImGui::Checkbox("Hidden objects and exits (see-through)", &mapImg_.hiddenSeeThrough);
     ImGui::Checkbox("Key-locked exits open", &mapImg_.lockedOpen);
     ImGui::Checkbox("Room IDs", &mapImg_.roomIds);
     ImGui::Checkbox("Lines between linked exits", &mapImg_.links);
+    ImGui::Indent();
+    ImGui::BeginDisabled(!mapImg_.links);
+    ImGui::Checkbox("None between rooms next to each other with exits at different heights", &mapImg_.hideShortSteps);
+    ImGui::EndDisabled();
+    ImGui::Unindent();
     ImGui::SeparatorText("Layout");
     ImGui::RadioButton("Zoom 1x", &mapImg_.zoom, 1);
     ImGui::SameLine();

@@ -173,7 +173,7 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
         dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), col);
         dl->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), shade);
     }
-    // Turning points: numbered in edit mode; $FF marks where the route starts again at entry 1.
+    // Turning points: numbered in edit mode.
     const int n = static_cast<int>(workRoutes_.route(info.route).size());
     for (int e = 0; e < n; ++e) {
         const int si = sim.firstSegmentOf(e);
@@ -191,15 +191,8 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
         } else if (!seg.stuck) {
             dl->AddCircleFilled(S(pt), 1.8f * zoom, col);
         }
-        if (seg.loops) {
-            const ImVec2 c = S({pt.x + 6, pt.y - 7});
-            std::snprintf(text, sizeof text, "$FF > 1");
-            const ImVec2 sz = ImGui::CalcTextSize(text);
-            dl->AddRectFilled(ImVec2(c.x - 2, c.y - 1), ImVec2(c.x + sz.x + 2, c.y + sz.y + 1), IM_COL32(0, 0, 0, 200), 3.f);
-            dl->AddRect(ImVec2(c.x - 2, c.y - 1), ImVec2(c.x + sz.x + 2, c.y + sz.y + 1), col, 3.f);
-            dl->AddText(c, col, text);
-        }
     }
+    if (!drawing_.labels) return;
     std::snprintf(text, sizeof text, "climbs, route $%02X%s", info.route, sim.stuck ? " (walks into wall)" : "");
     label(text, labelAt, sim.stuck ? IM_COL32(255, 120, 90, 255) : col);
 }
@@ -338,7 +331,7 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     }
     if (remove >= 0) route.erase(route.begin() + remove);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("   $FF  end: back to entry 1");
+    ImGui::TextDisabled("   End, back to entry 1");
     const int used = workRoutes_.bytesUsed();
     ImGui::BeginDisabled(used >= routePoolSize());
     if (ImGui::SmallButton("Add entry")) {

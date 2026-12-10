@@ -6,6 +6,8 @@
 #include <map>
 #include <tuple>
 
+#include "core/worldmap_edit.hpp"
+
 namespace sol {
 
 namespace {
@@ -25,10 +27,203 @@ std::array<int, 2> middle(const WorldMapRoom& m) {  // on screen, from the floor
     return {4 * (2 * m.lo + m.lenLo - 2 * m.hi - m.lenHi), 2 * (2 * m.lo + m.lenLo + 2 * m.hi + m.lenHi)};
 }
 
+// Two linked exits of a floor: the line runs from a's exit to b's. Across: the axis the line crosses the walls
+// on (hi for NE/SW exits); `near` is the room that should be on the lower side of it.
+struct Link {
+    int a = 0, b = 0, near = 0, far = 0;
+    bool acrossHi = false;
+    int ea = 0, eb = 0;  // each exit's middle along its wall, in quarter blocks from the room's origin
+};
+
+std::vector<Link> floorLinks(const RoomBank& bank, const std::vector<WorldMapRoom>& rooms) {
+    std::vector<int> at(RoomBankLayout::kRoomCount, -1);
+    for (std::size_t i = 0; i < rooms.size(); ++i) at[static_cast<std::size_t>(rooms[i].id)] = static_cast<int>(i);
+    std::vector<Link> out;
+    for (std::size_t i = 0; i < rooms.size(); ++i) {
+        const Room& ra = bank.room(rooms[i].id);
+        for (ExitSide s : kSides) {
+            const int to = destinationOf(bank, ra, s);
+            if (to < 0 || at[static_cast<std::size_t>(to)] < 0 || to == rooms[i].id) continue;
+            const Room& rb = bank.room(to);
+            const ExitSide back = oppositeSide(s);
+            const bool mutual = destinationOf(bank, rb, back) == rooms[i].id;
+            if (mutual && (s == ExitSide::SE || s == ExitSide::SW)) continue;  // counted from the other room
+            Link l;
+            l.a = static_cast<int>(i);
+            l.b = at[static_cast<std::size_t>(to)];
+            l.acrossHi = s == ExitSide::NE || s == ExitSide::SW;
+            const bool aFirst = s == ExitSide::SE || s == ExitSide::SW;  // b lies further along the axis
+            l.near = aFirst ? l.a : l.b;
+            l.far = aFirst ? l.b : l.a;
+            const MapRect xa = mapExitRect(ra, s), xb = mapExitRect(rb, back);
+            l.ea = l.acrossHi ? 2 * xa.lo + xa.lenLo : 2 * xa.hi + xa.lenHi;
+            l.eb = l.acrossHi ? 2 * xb.lo + xb.lenLo : 2 * xb.hi + xb.lenHi;
+            out.push_back(l);
+        }
+    }
+    return out;
+}
+
+constexpr long kWrongSide = 16;  // per half block that a room is closer than the gap (or on the wrong side)
+constexpr long kOffLine = 2;     // per quarter block that two linked exits are off line
+
+// How bad a link is with its rooms at the given places: long walls (more so the longer they are), rooms closer
+// than the gap or on the wrong side of each other, and exits off line (a bent line).
+long linkCost(const Link& l, const WorldMapRoom& a, const WorldMapRoom& b, int gap) {
+    const WorldMapRoom& nr = l.near == l.a ? a : b;
+    const WorldMapRoom& fr = l.far == l.a ? a : b;
+    const long len = l.acrossHi ? fr.hi - (nr.hi + nr.lenHi) : fr.lo - (nr.lo + nr.lenLo);
+    const long want = 2 + gap;
+    const long off = l.acrossHi ? 2 * a.lo + l.ea - 2 * b.lo - l.eb : 2 * a.hi + l.ea - 2 * b.hi - l.eb;
+    const long extra = len - want;
+    return (extra < 0 ? -extra * kWrongSide : extra + extra * extra / 16) + kOffLine * std::abs(off);
+}
+
+// Brings linked rooms next to each other after spreading, which pushes a room only along the wall it hangs from
+// and so sometimes far away (or leaves it on the wrong side of a room it is also linked to, where links form
+// loops that do not fit together). A room alone, or with the rooms hanging from it, moves where that makes the
+// links better in all (see linkCost) and touches nothing: next to a room it is linked to (in line with that exit,
+// or a little aside or further away), or a little in any direction.
+void relax(const RoomBank& bank, std::vector<WorldMapRoom>& rooms, int gap, const FloorTouch& touch) {
+    const std::size_t n = rooms.size();
+    if (n < 2) return;
+    const std::vector<Link> links = floorLinks(bank, rooms);
+    if (links.empty()) return;
+    // The rooms hanging from each room: breadth first from the first room over the links.
+    std::vector<std::vector<int>> next(n);
+    for (const Link& l : links) {
+        next[static_cast<std::size_t>(l.a)].push_back(l.b);
+        next[static_cast<std::size_t>(l.b)].push_back(l.a);
+    }
+    std::vector<int> parent(n, -1), order{0};
+    std::vector<bool> seen(n, false);
+    seen[0] = true;
+    for (std::size_t q = 0; q < order.size(); ++q)
+        for (int k : next[static_cast<std::size_t>(order[q])])
+            if (!seen[static_cast<std::size_t>(k)]) {
+                seen[static_cast<std::size_t>(k)] = true;
+                parent[static_cast<std::size_t>(k)] = order[q];
+                order.push_back(k);
+            }
+    std::vector<std::vector<char>> sets;
+    for (std::size_t x = 0; x < n; ++x) {
+        std::vector<char> one(n, 0);
+        one[x] = 1;
+        sets.push_back(one);
+    }
+    {
+        std::vector<std::vector<char>> sub(n, std::vector<char>(n, 0));
+        for (std::size_t q = order.size(); q-- > 0;) {
+            const auto x = static_cast<std::size_t>(order[q]);
+            sub[x][x] = 1;
+            if (parent[x] >= 0)
+                for (std::size_t k = 0; k < n; ++k)
+                    if (sub[x][k]) sub[static_cast<std::size_t>(parent[x])][k] = 1;
+        }
+        for (std::size_t x = 0; x < n; ++x) {
+            const auto size = std::count(sub[x].begin(), sub[x].end(), 1);
+            if (parent[x] >= 0 && size > 1 && static_cast<std::size_t>(size) < n) sets.push_back(sub[x]);
+        }
+    }
+    std::vector<std::vector<std::size_t>> crossing(sets.size());
+    for (std::size_t s = 0; s < sets.size(); ++s)
+        for (std::size_t i = 0; i < links.size(); ++i)
+            if (sets[s][static_cast<std::size_t>(links[i].a)] != sets[s][static_cast<std::size_t>(links[i].b)]) crossing[s].push_back(i);
+    std::map<std::tuple<std::size_t, std::size_t, int, int>, bool> known;  // touch, per pair and distance
+    auto touches = [&](std::size_t i, const WorldMapRoom& a, std::size_t k, const WorldMapRoom& b) {
+        const bool swap = i > k;
+        const WorldMapRoom& p = swap ? b : a;
+        const WorldMapRoom& q = swap ? a : b;
+        // Pictures are 256x240 with labels beside them: rooms this far apart on screen never touch.
+        const int dlo = q.lo - p.lo, dhi = q.hi - p.hi;
+        if (std::abs(8 * (dlo - dhi)) > 700 || std::abs(4 * (dlo + dhi)) > 700) return false;
+        const auto key = std::make_tuple(std::min(i, k), std::max(i, k), dlo, dhi);
+        const auto it = known.find(key);
+        if (it != known.end()) return it->second;
+        const bool t = touch(p, q);
+        known.emplace(key, t);
+        return t;
+    };
+    struct Candidate {
+        long delta;
+        std::size_t set;
+        int dlo, dhi;
+    };
+    for (int round = 0; round < 2000; ++round) {
+        std::vector<Candidate> cands;
+        for (std::size_t s = 0; s < sets.size(); ++s) {
+            const std::vector<char>& in = sets[s];
+            if (crossing[s].empty()) continue;
+            long base = 0;
+            for (std::size_t i : crossing[s])
+                base += linkCost(links[i], rooms[static_cast<std::size_t>(links[i].a)], rooms[static_cast<std::size_t>(links[i].b)], gap);
+            auto tryShift = [&](int dlo, int dhi) {
+                if (!dlo && !dhi) return;
+                long c = 0;
+                for (std::size_t i : crossing[s]) {
+                    WorldMapRoom a = rooms[static_cast<std::size_t>(links[i].a)], b = rooms[static_cast<std::size_t>(links[i].b)];
+                    WorldMapRoom& m = in[static_cast<std::size_t>(links[i].a)] ? a : b;
+                    m.lo += dlo;
+                    m.hi += dhi;
+                    c += linkCost(links[i], a, b, gap);
+                }
+                if (c < base) cands.push_back({c - base, s, dlo, dhi});
+            };
+            for (int dlo = -2; dlo <= 2; ++dlo)
+                for (int dhi = -2; dhi <= 2; ++dhi) tryShift(dlo, dhi);
+            // Next to a room it is linked to.
+            for (std::size_t i : crossing[s]) {
+                const Link& l = links[i];
+                const bool aIn = in[static_cast<std::size_t>(l.a)];
+                const WorldMapRoom& x = rooms[static_cast<std::size_t>(aIn ? l.a : l.b)];
+                const WorldMapRoom& y = rooms[static_cast<std::size_t>(aIn ? l.b : l.a)];
+                const bool xFar = (aIn ? l.a : l.b) == l.far;
+                const int ex = aIn ? l.ea : l.eb, ey = aIn ? l.eb : l.ea;
+                const int xAcross = l.acrossHi ? x.hi : x.lo, yAcross = l.acrossHi ? y.hi : y.lo;
+                const int xLen = l.acrossHi ? x.lenHi : x.lenLo, yLen = l.acrossHi ? y.lenHi : y.lenLo;
+                const int xAlong = l.acrossHi ? x.lo : x.hi, yAlong = l.acrossHi ? y.lo : y.hi;
+                const int alongTo = (2 * yAlong + ey - ex) / 2;  // in line (rounded)
+                for (int further = 0; further <= 16; further += 2) {
+                    const int acrossTo = xFar ? yAcross + yLen + 2 + gap + further : yAcross - xLen - 2 - gap - further;
+                    for (int aside = -6; aside <= 6; ++aside) {
+                        const int dAcross = acrossTo - xAcross, dAlong = alongTo + aside - xAlong;
+                        if (l.acrossHi) tryShift(dAlong, dAcross);
+                        else tryShift(dAcross, dAlong);
+                    }
+                }
+            }
+        }
+        if (cands.empty()) break;
+        std::sort(cands.begin(), cands.end(), [&](const Candidate& p, const Candidate& q) {
+            if (p.delta != q.delta) return p.delta < q.delta;
+            return std::abs(p.dlo) + std::abs(p.dhi) < std::abs(q.dlo) + std::abs(q.dhi);
+        });
+        bool moved = false;
+        for (std::size_t c = 0; c < cands.size() && c < 1000 && !moved; ++c) {
+            const Candidate& cd = cands[c];
+            const std::vector<char>& in = sets[cd.set];
+            bool ok = true;
+            for (std::size_t i = 0; i < n && ok; ++i) {
+                if (!in[i]) continue;
+                WorldMapRoom a = rooms[i];
+                a.lo += cd.dlo;
+                a.hi += cd.dhi;
+                for (std::size_t k = 0; k < n && ok; ++k)
+                    if (!in[k] && touches(i, a, k, rooms[k])) ok = false;
+            }
+            if (!ok) continue;
+            for (std::size_t i = 0; i < n; ++i)
+                if (in[i]) rooms[i].lo += cd.dlo, rooms[i].hi += cd.dhi;
+            moved = true;
+        }
+        if (!moved) break;
+    }
+}
+
 // Pulls the rooms of one floor apart. Each room hangs from the room it was reached from (breadth first, the way
 // the minimap places them) across the wall between them, which gets `gap` extra half blocks. While two rooms
 // touch, the wall on the path between them that pushes them apart best (the one that moves the fewest rooms)
-// gets wider.
+// gets wider. Then rooms move closer to the rooms they are linked to (see relax).
 void spread(const RoomBank& bank, std::vector<WorldMapRoom>& rooms, int gap, const FloorTouch& touch) {
     struct Node {
         int parent = -1;
@@ -145,6 +340,7 @@ void spread(const RoomBank& bank, std::vector<WorldMapRoom>& rooms, int gap, con
         nodes[static_cast<std::size_t>(best)].amount += 2;
     }
     place();
+    relax(bank, rooms, gap, touch);
 }
 
 bool rectsTouch(const WorldMapRoom& a, const WorldMapRoom& b) {

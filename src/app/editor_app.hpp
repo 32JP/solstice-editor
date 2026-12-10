@@ -444,7 +444,21 @@ private:
     bool objectIdCombo(const char* label, u8& id, int sprite, float width);
     void loadSettings();
     void saveSettings();
+    // View > Object indicators: what is drawn over the room. showIndicators_ (I) hides them all at once and keeps
+    // which ones are on for when it is turned on again.
+    struct IndicatorOptions {
+        bool routes = true;      // climber routes (with their "climbs, route $xx" label)
+        bool directions = true;  // objects' starting direction
+        bool movement = true;    // how objects move (back and forth, turning, up and down, falling)
+        bool specials = true;    // special block marks (teleporter, conveyor, ...)
+        bool labels = true;      // object names (Pick-up, Staff 1, ...)
+        bool arrivals = true;    // Shadax where a teleporter brings him (and "from $xx")
+    };
     bool showIndicators_ = true;
+    IndicatorOptions indicators_;
+    IndicatorOptions drawing_;               // what the drawing functions show right now
+    IndicatorOptions roomIndicators() const;  // what the room view shows
+    void indicatorMenuItems(IndicatorOptions& o, bool menu);  // menu items, or checkboxes
     bool showShadows_ = true;
     bool showSpecialGhosts_ = true;   // disappearing/appearing special blocks drawn see-through
     bool showHiddenObjects_ = true;   // draw objects the game hides until a key/detonator/staff event, see-through
@@ -453,7 +467,9 @@ private:
     // File > Export rooms as an image (editor_mapimage.cpp)
     struct MapImageOptions {
         bool sprites = true, indicators = true, shadows = true, specialGhosts = true, hiddenSeeThrough = true, lockedOpen = true;
+        IndicatorOptions which;
         bool roomIds = true, links = true;
+        bool hideShortSteps = true;  // no line between rooms right next to each other with exits at different heights
         int zoom = 1, spacing = 1;  // spacing: extra blocks between linked rooms at least (more where needed)
     };
     struct MapImageRoom {

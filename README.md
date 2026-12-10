@@ -110,10 +110,13 @@ corrected as one undoable step, unless the correction would need more than 127 b
 Tools > Fix block tile glitches in all rooms runs the same checks over the whole game.
 
 Objects: the ID list only offers objects that work (see `tools/gen_object_names.py`: defined in `bank_val.inc`, or
-commented out but marked "unused"). Indicators (View > Object indicators, I) show the room-data direction of objects that
+commented out but marked "unused"). Indicators (View > Object indicators) show the room-data direction of objects that
 use it (not items, blocks, crystal balls or spike balls) and their behaviour: `?` random, `!` chases, arrows for back-and-forth movers and platforms, turning direction for $01/$02, the
 waypoint route of wall climbers, the Z range of spike balls and moving blocks, a down arrow for blocks that sink, and
-labels for staff pieces, keys, detonators, credits, hats and potions. Credit checkpoints (bank 0 `tbl_9674_credit_checkpoints`) follow
+labels for staff pieces, keys, detonators, credits, hats and potions. Arrows have a dark outline and the Z range a dark
+background, so they show on any floor. The submenu switches each kind on or off (climber routes, starting direction,
+movement, special block marks, labels (object names, `climbs, route $xx`, the Z range), and Shadax at teleporter arrivals with his `from $xx` label); I hides them all and
+turns the chosen ones back on. The choices are kept in the settings. Credit checkpoints (bank 0 `tbl_9674_credit_checkpoints`) follow
 the credits automatically and each credit can be placed only once; placing a second copy of a hat, potion, staff
 piece or the magic boots shows a warning that can be switched off (settings are stored in the user's SDL preferences folder).
 Objects above the floor or a block get a shadow on the surface below them (View > Object shadows). Objects the game
@@ -124,8 +127,8 @@ Wall climbers ($1C-$23, $38-$41) follow a fixed route; each climber's route is d
 at the height the climber really walks: it climbs straight up blocks in its way and falls off block edges
 (the same rules as the game; checked against the game by the `climbers_match_game` test).
 Select a climber and press Edit route (R) to drag its numbered turning points (only in that mode, so moving
-objects never changes a route); the Objects tab lists the entries (direction, X/Y to turn at, $FF = back to
-entry 1) and which other rooms use the same route. All routes share 120 bytes, which the original fills, so
+objects never changes a route); the Objects tab lists the entries (direction, X/Y to turn at, then "End, back to
+entry 1": the $FF byte) and which other rooms use the same route. All routes share 120 bytes, which the original fills, so
 remove entries (marked "not reached" where unused) before adding new ones.
 
 Keys, detonators and staff pieces: the Room tab's "Hidden exits" and the Objects tab's "Hidden objects"
@@ -173,7 +176,7 @@ escalator or spike with 10 or more blocks before it. The optional game fix Edit 
 the screen is back on" removes the problem (the game turns the screen back on before the check; it can be turned off
 again, and is listed in `../_misc/GAME_CODE_CHANGES.md` #2). A ROM saved with its first version (2026-11-30, which
 broke detonators on real hardware) gets the fixed version when it is opened; save to write it.
-The markers follow View > Object indicators (I).
+The markers follow View > Object indicators > Special block marks (and I).
 
 Tools > Gameplay demos... lists the title screen's demos (played in the order 6, 1, 2, 3, 4, 5; 7 is never played):
 the room and the exit Shadax enters by, the input commands in words, and Play to watch one in the editor's emulator
@@ -264,12 +267,17 @@ overwrite other data. An unchanged ROM of this kind is saved byte for byte. `tes
 File > Export rooms as an image writes PNG "exploded views": one image per floor (rooms linked by side exits), every
 room as the room view draws it, laid out like the world map with space at every linked wall ("Space between rooms" is
 the least, 0-12 blocks; walls get wider wherever rooms or labels would otherwise come within 3 pixels of each other, and
-linked exits keep facing each other where the links allow it; facing exits at different heights get one straight line). Towers and shafts get images of their own: three or more rooms linked by holes
+linked exits keep facing each other where the links allow it). Then rooms, alone or with the rooms hanging from them, move
+next to the rooms they are linked to wherever there is space: long walls cost more the longer they are, a room on the
+wrong side of a room it is linked to costs most, and bent lines a little. Facing exits at different heights get one
+straight line, rooms right next to each other with exits at different heights none (an option in the window), and exits above Z 6 are drawn at
+Z 6. A room's floor always stays in the picture, even when it has the backdrop colour (a black palette). Object labels
+that would be under a room ID or `to #xx` label move sideways. Towers and shafts get images of their own: three or more rooms linked by holes
 and ceilings, stacked over each other, each with its side rooms that lead only back to it (e.g. `#F3` up to `#FA`,
 `#13` down to `#62`); their rooms are also on their floors, and floors whose rooms are all in towers or shafts get no
 image of their own. Placeholder rooms (empty 3x3) are left out. Labels: the room ID right of each room (`#1A`, all IDs
 of rooms that share data), and where its ceiling and hole lead above and below it (`to #59`). The window has the View
-menu's options (sprites, object indicators and shadows, see-through blocks, hidden objects and exits, key-locked exits
+menu's options (sprites, object indicators with the same switches except Shadax, shadows, see-through blocks, hidden objects and exits, key-locked exits
 open), room IDs, grey lines between linked exits and zoom 1x or 2x. Files: `<name>_floor01_room00.png`, ... (numbered
 from the starting room's floor, named after each floor's first room), then `<name>_tower_roomF3.png` /
 `<name>_shaft_room13.png` (named after the stack's room on the biggest floor). Rooms are rendered a few per frame

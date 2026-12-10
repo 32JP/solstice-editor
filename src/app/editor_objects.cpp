@@ -28,7 +28,7 @@ constexpr ImU32 kObjGhost = IM_COL32(120, 255, 120, 230);
 constexpr ImU32 kEnemyCol = IM_COL32(255, 210, 60, 255);
 constexpr ImU32 kItemCol = IM_COL32(120, 230, 255, 255);
 constexpr ImU32 kMoveCol = IM_COL32(255, 140, 40, 255);
-constexpr ImU32 kDirCol = IM_COL32(255, 255, 255, 170);
+constexpr ImU32 kDirCol = IM_COL32(255, 255, 255, 255);
 constexpr ImU32 kRouteCol = IM_COL32(255, 110, 200, 230);
 
 // Screen direction (NES pixels) of the game's directions 0-3 (SE, SW, NW, NE), from measurements.
@@ -52,6 +52,7 @@ Vec2 EditorApp::objectBox(int index) const {
 
 EditorApp::Pick EditorApp::hitTestObjects(Vec2 p) const {
     for (const auto& a : arrivals()) {  // drawn on top
+        if (!roomIndicators().arrivals) break;
         const Vec2 o = arrivalBox(a.entry);
         if (a.movable && p.x >= o.x && p.x < o.x + 16 && p.y >= o.y && p.y < o.y + 32) return {Kind::Arrival, a.entry};
     }
@@ -226,6 +227,15 @@ void EditorApp::loadSettings() {
         const auto j = nlohmann::json::parse(f);
         warnDuplicateItems_ = j.value("warnDuplicateItems", true);
         showIndicators_ = j.value("showIndicators", true);
+        if (j.contains("indicators") && j["indicators"].is_object()) {
+            const auto& o = j["indicators"];
+            indicators_.routes = o.value("routes", true);
+            indicators_.directions = o.value("directions", true);
+            indicators_.movement = o.value("movement", true);
+            indicators_.specials = o.value("specials", true);
+            indicators_.labels = o.value("labels", true);
+            indicators_.arrivals = o.value("arrivals", true);
+        }
         showShadows_ = j.value("showShadows", true);
         showSpecialGhosts_ = j.value("showSpecialGhosts", true);
         showHiddenObjects_ = j.value("showHiddenObjects", true);
@@ -263,6 +273,8 @@ void EditorApp::saveSettings() {
     for (const auto& p : palettePresets_) presets.push_back({{"name", p.name}, {"colors", {p.colors[0], p.colors[1], p.colors[2]}}});
     std::ofstream f(settingsPath_);
     f << nlohmann::json{{"demoSpeed", demoViewSpeed_}, {"lastRom", lastRom_}, {"emulator", emulatorPath_}, {"disassembly", asmDir_}, {"palettePresets", presets},{"warnDuplicateItems", warnDuplicateItems_}, {"showIndicators", showIndicators_},
+                        {"indicators", {{"routes", indicators_.routes}, {"directions", indicators_.directions}, {"movement", indicators_.movement},
+                                        {"specials", indicators_.specials}, {"labels", indicators_.labels}, {"arrivals", indicators_.arrivals}}},
                         {"showShadows", showShadows_}, {"showSpecialGhosts", showSpecialGhosts_}, {"showHiddenObjects", showHiddenObjects_},
                         {"allowOutOfBounds", allowOutOfBounds_}, {"showAllFloorBits", showAllFloorBits_},
                         {"showWorldMap", showWorldMap_}, {"mapMaximized", mapMaximized_}, {"mapMinimized", mapMinimized_},
@@ -273,13 +285,41 @@ void EditorApp::saveSettings() {
 // Overlays
 // ---------------------------------------------------------------------------------------------
 
+EditorApp::IndicatorOptions EditorApp::roomIndicators() const {
+    if (!showIndicators_) return {false, false, false, false, false, false};
+    return indicators_;
+}
+
+// The indicator switches (View > Object indicators, and the image export's): menu items or checkboxes.
+void EditorApp::indicatorMenuItems(IndicatorOptions& o, bool menu) {
+    struct Item {
+        const char* label;
+        bool IndicatorOptions::*on;
+        const char* tip;
+    };
+    static const Item items[] = {
+        {"Climber routes", &IndicatorOptions::routes, "Where climbers walk, with their route number."},
+        {"Starting direction", &IndicatorOptions::directions, "The direction each object faces when the room starts (white arrow)."},
+        {"Movement", &IndicatorOptions::movement, "How objects move: back and forth, turning, up and down (with the Z range), falling."},
+        {"Special block marks", &IndicatorOptions::specials, "Conveyors, teleporters without a destination, and the other special blocks."},
+        {"Labels", &IndicatorOptions::labels, "Object names (Pick-up, Staff 1, turns CW, ...), \"climbs, route $xx\" and the Z range of moving blocks."},
+        {"Shadax at teleporter arrivals", &IndicatorOptions::arrivals, "Shadax where a teleporter brings him, with \"from $xx\"."},
+    };
+    for (const Item& it : items) {
+        if (!menu && it.on == &IndicatorOptions::arrivals) continue;  // the image export does not draw Shadax
+        const bool changed = menu ? ImGui::MenuItem(it.label, nullptr, &(o.*it.on)) : ImGui::Checkbox(it.label, &(o.*it.on));
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", it.tip);
+        if (changed && menu) saveSettings();
+    }
+}
+
 void EditorApp::drawObjectOverlays(ImDrawList* dl, Vec2 origin, float zoom) {
     auto S = [&](Vec2 v) { return ImVec2(origin.x + v.x * zoom, origin.y + v.y * zoom); };
     const bool objectMode = !isBlockTool();
     if (showShadows_)
         for (const auto& s : work_.sprites)
             if (!isTriggeredDetonator(s.id)) drawObjectShadow(dl, origin, zoom, s);
-    if (showIndicators_ || tool_ == Tool::EditRoute)  // always on while editing a route
+    if (drawing_.routes || drawing_.directions || drawing_.movement || drawing_.labels)
         for (int i = 0; i < static_cast<int>(work_.sprites.size()); ++i) {
             if (objectHiddenInEditor(i)) continue;
             // Objects at the same spot stack their labels.
@@ -388,13 +428,14 @@ void EditorApp::drawSpecialIndicators(ImDrawList* dl, Vec2 origin, float zoom) {
                 const Vec2 from{top.x - d.x * 7, top.y - d.y * 7}, to{top.x + d.x * 8, top.y + d.y * 8};
                 const Vec2 n{-d.y, d.x};
                 const float h = 4.f;
-                const ImU32 col = IM_COL32(255, 230, 80, 255), shade = IM_COL32(0, 0, 0, 200);
-                dl->AddLine(S(from), S(to), shade, 4.f);
-                dl->AddLine(S(from), S(to), col, 2.f);
+                const ImU32 col = IM_COL32(255, 230, 80, 255), shade = kOutline;
                 const ImVec2 a = S(to), b1 = S({to.x - d.x * h + n.x * h * 0.7f, to.y - d.y * h + n.y * h * 0.7f}),
                              b2 = S({to.x - d.x * h - n.x * h * 0.7f, to.y - d.y * h - n.y * h * 0.7f});
+                dl->AddLine(S(from), S(to), shade, w + 3.f);
+                dl->AddTriangleFilled(a, b1, b2, shade);
+                dl->AddTriangle(a, b1, b2, shade, 3.f);
+                dl->AddLine(S(from), S(to), col, w);
                 dl->AddTriangleFilled(a, b1, b2, col);
-                dl->AddTriangle(a, b1, b2, shade, 1.f);
                 break;
             }
             case kSpecialTeleporter: {
@@ -443,19 +484,31 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
     const int dir = (s.dirZ >> 4) & 3;
     const Vec2 box = iso_.objectBoxOrigin(work_.size, lo, hi, zn);
     const Vec2 feet{box.x + 8, box.y + 32};
-    const float t = emphasise ? 2.5f : 1.6f;
+    const float t = (emphasise ? 1.5f : 1.f) * std::max(1.8f, zoom * 0.8f);  // thicker when zoomed in
     const Vec2 d = unit(kDirVec[dir]);
 
+    // Arrows with a dark outline, so that they show on light and dark floors and walls alike.
+    const ImU32 outline = IM_COL32(0, 0, 0, 230);
     auto arrow = [&](Vec2 from, Vec2 to, ImU32 col, float thick, bool head = true) {
-        dl->AddLine(S(from), S(to), col, thick);
-        if (!head) return;
         const Vec2 v = unit({to.x - from.x, to.y - from.y});
         const Vec2 n{-v.y, v.x};
         const float h = 3.5f;
-        dl->AddTriangleFilled(S(to), S({to.x - v.x * h + n.x * h * 0.6f, to.y - v.y * h + n.y * h * 0.6f}),
-                              S({to.x - v.x * h - n.x * h * 0.6f, to.y - v.y * h - n.y * h * 0.6f}), col);
+        const ImVec2 tip = S(to), b1 = S({to.x - v.x * h + n.x * h * 0.6f, to.y - v.y * h + n.y * h * 0.6f}),
+                     b2 = S({to.x - v.x * h - n.x * h * 0.6f, to.y - v.y * h - n.y * h * 0.6f});
+        dl->AddLine(S(from), S(to), outline, thick + 3.f);
+        if (head) {
+            dl->AddTriangleFilled(tip, b1, b2, outline);
+            dl->AddTriangle(tip, b1, b2, outline, 3.f);
+        }
+        dl->AddLine(S(from), S(to), col, thick);
+        if (head) dl->AddTriangleFilled(tip, b1, b2, col);
+    };
+    auto line = [&](Vec2 from, Vec2 to, ImU32 col, float thick) {
+        dl->AddLine(S(from), S(to), outline, thick + 3.f);
+        dl->AddLine(S(from), S(to), col, thick);
     };
     auto label = [&](const std::string& text, Vec2 anchorBottomCentre, ImU32 col) {
+        if (!drawing_.labels) return;
         const ImVec2 sz = ImGui::CalcTextSize(text.c_str());
         const ImVec2 a = S(anchorBottomCentre);
         const ImVec2 tl(a.x - sz.x / 2 - 3, a.y - sz.y - 2);
@@ -465,8 +518,8 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
     const Vec2 above{box.x + 8, box.y - 2 - lift};  // lift: NES pixels, for stacked labels
 
     // Direction from the room data (all objects).
-    if (info.showDirection)
-        arrow({feet.x - d.x * 2, feet.y - d.y * 2}, {feet.x + d.x * 9, feet.y + d.y * 9}, kDirCol, 1.2f);
+    if (info.showDirection && drawing_.directions)
+        arrow({feet.x - d.x * 2, feet.y - d.y * 2}, {feet.x + d.x * 9, feet.y + d.y * 9}, kDirCol, t * 0.8f);
 
     const bool platform = s.id == 0x06 || s.id == 0x1A || s.id == 0x09;
     switch (info.move) {
@@ -476,6 +529,7 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
             label(info.label, above, kEnemyCol);
             break;
         case ObjMove::BackForth: {
+            if (!drawing_.movement) break;
             // Enemies: above the object; platforms: next to it (at their feet).
             const Vec2 c = platform ? feet : Vec2{above.x, above.y - 6};
             arrow(c, {c.x - d.x * 11, c.y - d.y * 11}, kMoveCol, t * 0.8f);
@@ -486,30 +540,41 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
         case ObjMove::TurnCCW: {
             const Vec2 c{above.x, above.y - 8};
             const bool cw = info.move == ObjMove::TurnCW;
-            dl->PathArcTo(S(c), 5.f * zoom, cw ? -2.6f : 2.6f - 3.14159f * 2, cw ? 1.2f : -1.2f - 3.14159f * 2, 16);
-            dl->PathStroke(kEnemyCol, 0, t);
-            arrow({c.x, c.y}, {c.x + d.x * 11, c.y + d.y * 11}, kMoveCol, t);
+            if (drawing_.movement) {
+                for (int pass = 0; pass < 2; ++pass) {
+                    dl->PathArcTo(S(c), 5.f * zoom, cw ? -2.6f : 2.6f - 3.14159f * 2, cw ? 1.2f : -1.2f - 3.14159f * 2, 16);
+                    dl->PathStroke(pass ? kEnemyCol : outline, 0, pass ? t : t + 3.f);
+                }
+                arrow({c.x, c.y}, {c.x + d.x * 11, c.y + d.y * 11}, kMoveCol, t);
+            }
             label(cw ? "turns CW" : "turns CCW", {c.x, c.y - 6}, kEnemyCol);
             break;
         }
         case ObjMove::Climber:
-            drawClimberRoute(dl, origin, zoom, s, static_cast<int>(&s - work_.sprites.data()), emphasise, above);
+            if (drawing_.routes || (tool_ == Tool::EditRoute && selected_ == Pick{Kind::Object, static_cast<int>(&s - work_.sprites.data())}))
+                drawClimberRoute(dl, origin, zoom, s, static_cast<int>(&s - work_.sprites.data()), emphasise, above);
             break;
         case ObjMove::UpDown: {
+            if (!drawing_.movement) break;
             const Vec2 bottom = iso_.objectFoot(work_.size, lo, hi, static_cast<float>(info.zBottom));
             const Vec2 top = iso_.objectFoot(work_.size, lo, hi, static_cast<float>(info.zTop));
             const Vec2 side{box.x + 19, 0};
             arrow({side.x, bottom.y}, {side.x, top.y}, kMoveCol, t);
             arrow({side.x, top.y}, {side.x, bottom.y}, kMoveCol, t);
-            dl->AddLine(S({side.x - 3, bottom.y}), S({side.x + 3, bottom.y}), kMoveCol, t);
-            dl->AddLine(S({side.x - 3, top.y}), S({side.x + 3, top.y}), kMoveCol, t);
+            line({side.x - 3, bottom.y}, {side.x + 3, bottom.y}, kMoveCol, t);
+            line({side.x - 3, top.y}, {side.x + 3, top.y}, kMoveCol, t);
+            if (!drawing_.labels) break;
             char text[40];
             std::snprintf(text, sizeof text, "Z %d-%d", info.zBottom, info.zTop);
             const ImVec2 at = S({side.x + 3, (bottom.y + top.y) / 2});
-            dl->AddText(ImVec2(at.x + 2, at.y - 6), kMoveCol, text);
+            const ImVec2 sz = ImGui::CalcTextSize(text);
+            const ImVec2 tl(at.x + 2, at.y - 6);
+            dl->AddRectFilled(ImVec2(tl.x - 2, tl.y - 1), ImVec2(tl.x + sz.x + 2, tl.y + sz.y + 1), IM_COL32(0, 0, 0, 200), 3.f);
+            dl->AddText(tl, kMoveCol, text);
             break;
         }
         case ObjMove::FallWhenStood:
+            if (!drawing_.movement) break;
             arrow({feet.x, feet.y + 1}, {feet.x, feet.y + 12}, kMoveCol, t);
             if (info.movesBackForthToo) {
                 arrow(feet, {feet.x - d.x * 11, feet.y - d.y * 11}, kMoveCol, t * 0.8f);
