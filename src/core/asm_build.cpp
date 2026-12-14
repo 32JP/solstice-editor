@@ -1,5 +1,6 @@
 #include "core/asm_build.hpp"
 
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -88,6 +89,40 @@ std::string logTail(const fs::path& dir) {
 }  // namespace
 
 std::vector<std::string> asmBankFiles() { return {"bank_00.asm", "bank_01.asm", "bank_02.asm", "bank_FF.asm"}; }
+
+namespace {
+// The "EXPANDED_ROM = n" line: [start of the value, end of the value) in `text`, or false.
+bool findExpandedSwitch(const std::string& text, std::size_t* from, std::size_t* to) {
+    static const std::string kName = "EXPANDED_ROM";
+    for (std::size_t p = text.find(kName); p != std::string::npos; p = text.find(kName, p + 1)) {
+        if (p != 0 && text[p - 1] != '\n') continue;  // only at the start of a line, as assemble.bat reads it
+        std::size_t i = p + kName.size();
+        while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
+        if (i >= text.size() || text[i] != '=') continue;
+        ++i;
+        while (i < text.size() && (text[i] == ' ' || text[i] == '\t')) ++i;
+        std::size_t e = i;
+        while (e < text.size() && std::isdigit(static_cast<unsigned char>(text[e]))) ++e;
+        if (e == i) continue;
+        *from = i;
+        *to = e;
+        return true;
+    }
+    return false;
+}
+}  // namespace
+
+int asmExpandedSwitch(const std::string& bankValText) {
+    std::size_t a = 0, b = 0;
+    if (!findExpandedSwitch(bankValText, &a, &b)) return -1;
+    return std::atoi(bankValText.substr(a, b - a).c_str()) != 0 ? 1 : 0;
+}
+
+std::string setAsmExpandedSwitch(const std::string& bankValText, bool on) {
+    std::size_t a = 0, b = 0;
+    if (!findExpandedSwitch(bankValText, &a, &b)) return bankValText;
+    return bankValText.substr(0, a) + (on ? "1" : "0") + bankValText.substr(b);
+}
 
 AsmTools findAsmTools(const std::string& disassemblyDir) {
     const fs::path dir = disassemblyDir;
@@ -193,19 +228,26 @@ bool AsmWorkDir::assemble(const AsmTools& t, Rom& out, std::string* error, std::
         if (error) *error = what + " failed:\n" + logTail(dir);
         return false;
     };
+    // The ROM size, as assemble.bat picks it: banks in PRG order (bank_FF.asm is bank 3), linker config, header.
+    const bool expanded = asmExpandedSwitch(readAll(dir / "bank_val.inc")) == 1;
+    std::vector<std::string> banks = {"00", "01", "02", "FF"};
+    if (expanded) banks.insert(banks.end(), {"04", "05", "06", "07"});
     if (runIn(dir, t.lua, {"preparations.lua"}) != 0) return fail("preparations.lua (" + t.lua + ")");
-    for (const char* b : {"00", "01", "02", "FF"})
-        if (runIn(dir, t.ca65, debugInfo ? std::vector<std::string>{"-g", "-U", std::string("copy_bank_") + b + ".asm"}
-                                          : std::vector<std::string>{"-U", std::string("copy_bank_") + b + ".asm"}) != 0)
-            return fail(std::string("ca65 bank_") + b + ".asm");
-    std::vector<std::string> link = {"-C", "ld65.cfg", "-o", "PRG_ROM.bin"};
+    for (const auto& b : banks)
+        if (runIn(dir, t.ca65, debugInfo ? std::vector<std::string>{"-g", "-U", "copy_bank_" + b + ".asm"}
+                                          : std::vector<std::string>{"-U", "copy_bank_" + b + ".asm"}) != 0)
+            return fail("ca65 bank_" + b + ".asm");
+    std::vector<std::string> link = {"-C", expanded ? "ld65_256k.cfg" : "ld65.cfg", "-o", "PRG_ROM.bin"};
     if (debugInfo) link.insert(link.end(), {"--dbgfile", "soledit.dbg"});
-    link.insert(link.end(), {"copy_bank_00.o", "copy_bank_01.o", "copy_bank_02.o", "copy_bank_FF.o"});
+    for (const auto& b : banks) link.push_back("copy_bank_" + b + ".o");
     if (runIn(dir, t.ld65, link) != 0) return fail("ld65");
     if (debugInfo) *debugInfo = readAll(dir / "soledit.dbg");
-    const std::string bytes = readAll(dir / "header.bin") + readAll(dir / "PRG_ROM.bin");
-    if (bytes.size() != Rom::kHeaderSize + Rom::kBankCount * Rom::kBankSize) {
-        if (error) *error = "assembled ROM has " + std::to_string(bytes.size()) + " bytes";
+    const std::string bytes = readAll(dir / (expanded ? "header_256k.bin" : "header.bin")) + readAll(dir / "PRG_ROM.bin");
+    const int bankCount = expanded ? Rom::kExpandedBankCount : Rom::kBankCount;
+    if (bytes.size() != Rom::kHeaderSize + static_cast<std::size_t>(bankCount) * Rom::kBankSize ||
+        static_cast<std::size_t>(static_cast<u8>(bytes[4])) * 0x4000 != bytes.size() - Rom::kHeaderSize) {
+        if (error) *error = "assembled ROM has " + std::to_string(bytes.size()) + " bytes (expected " +
+                            std::to_string(bankCount * 32) + " KB and a header that says so)";
         return false;
     }
     out.bytes().assign(bytes.begin(), bytes.end());

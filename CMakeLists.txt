@@ -25,6 +25,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(solcore STATIC
     src/core/rom.cpp
+    src/core/expand.cpp
     src/core/asm_export.cpp
     src/core/asm_build.cpp
     src/core/asm_project.cpp
@@ -190,6 +191,20 @@ add_executable(asm_export_test tests/asm_export_test.cpp)
 target_link_libraries(asm_export_test PRIVATE solcore)
 add_test(NAME asm_export_assembles COMMAND asm_export_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
 set_tests_properties(asm_export_assembles PROPERTIES SKIP_RETURN_CODE 77)
+add_executable(expanded_rom_test tests/expanded_rom_test.cpp)
+target_link_libraries(expanded_rom_test PRIVATE soldoc solrender)
+add_test(NAME expanded_rom COMMAND expanded_rom_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
+# The main tests again on the test ROM expanded to 256 KB (soltool expand).
+set(SOLSTICE_ROM_256K "${CMAKE_CURRENT_BINARY_DIR}/solstice_256k.nes")
+add_test(NAME expand_test_rom COMMAND soltool expand "${SOLSTICE_ROM}" "${SOLSTICE_ROM_256K}")
+set_tests_properties(expand_test_rom PROPERTIES FIXTURES_SETUP rom_256k)
+add_test(NAME roundtrip_identical_256k COMMAND soltool roundtrip "${SOLSTICE_ROM_256K}")
+add_test(NAME document_edit_save_256k COMMAND document_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME objects_256k COMMAND objects_test "${SOLSTICE_ROM_256K}")
+add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
+set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k teleporters_match_game_256k
+                     PROPERTIES FIXTURES_REQUIRED rom_256k)
+
 add_executable(asm_project_test tests/asm_project_test.cpp)
 target_link_libraries(asm_project_test PRIVATE solcore)
 add_test(NAME asm_project_opens COMMAND asm_project_test "${SOLSTICE_ROM}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
@@ -208,3 +223,9 @@ add_test(NAME demos_match_game COMMAND demo_test "${SOLSTICE_ROM}"
     "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/gameplaydemotest2.fm2" 01 8
     "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/test2unoptimized.fm2" 0D 8
     "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/test4unoptimized.fm2" 0A 4)
+add_test(NAME demos_match_game_256k COMMAND demo_test "${SOLSTICE_ROM_256K}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/gameplaydemotest1.fm2" 0D 2
+    "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/gameplaydemotest2.fm2" 01 8
+    "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/test2unoptimized.fm2" 0D 8
+    "${CMAKE_CURRENT_SOURCE_DIR}/../FCEUX/movies/test4unoptimized.fm2" 0A 4)
+set_tests_properties(demos_match_game_256k PROPERTIES FIXTURES_REQUIRED rom_256k)

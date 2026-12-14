@@ -33,6 +33,7 @@ public:
 
     // Assembles the copy into `out` (header + PRG). On failure `error` holds the end of the log.
     // With `debugInfo`, also builds the ld65 debug file (same bytes) and returns its text.
+    // EXPANDED_ROM in the copy's bank_val.inc picks the 128 KB or the 256 KB build, as assemble.bat does.
     bool assemble(const AsmTools& tools, Rom& out, std::string* error, std::string* debugInfo = nullptr) const;
 
 private:
@@ -42,5 +43,12 @@ private:
 
 // The disassembly files the editor reads and writes.
 std::vector<std::string> asmBankFiles();  // bank_00.asm, bank_01.asm, bank_02.asm, bank_FF.asm
+
+// The ROM size switch in bank_val.inc ("EXPANDED_ROM = 1": the 256 KB build with bank_04.asm-bank_07.asm,
+// ld65_256k.cfg and header_256k.bin; _misc/documentation/expanded rom.txt). -1 when the line is missing (a
+// disassembly from before the switch existed: always 128 KB).
+int asmExpandedSwitch(const std::string& bankValText);
+// bank_val.inc's text with the switch set to 1 or 0 (unchanged if it has no such line).
+std::string setAsmExpandedSwitch(const std::string& bankValText, bool on);
 
 }  // namespace sol

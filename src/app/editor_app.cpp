@@ -601,6 +601,7 @@ void EditorApp::frame() {
         commitWork();
         drawWorldMap();    // may open another room
         drawClearPopup();  // after commitWork: replaces the document
+        drawExpandPopup();
     }
     drawPathPopup();
     drawQuitPopup();
@@ -793,6 +794,10 @@ void EditorApp::drawMenuBar() {
             ImGui::SetTooltip("A PNG of every room, laid out the way the exits link them (an \"exploded\" map of the game).");
         ImGui::Separator();
         if (ImGui::MenuItem("Clear all room data...", nullptr, false, loaded_)) openClearPopup_ = true;
+        if (ImGui::MenuItem("Expand ROM to 256 KB...", nullptr, false, loaded_ && !doc_.expanded())) openExpandPopup_ = true;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip(doc_.expanded() ? "This ROM is already 256 KB."
+                                              : "Adds 4 more 32 KB banks of free space (mapper 7 stays). One-way.");
         ImGui::Separator();
         if (ImGui::MenuItem("Quit", "Ctrl+Q")) requestQuit();
         ImGui::EndMenu();
@@ -1127,6 +1132,68 @@ void EditorApp::drawClearPopup() {
     if (go) clearAllData();
     if (go || cancel) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
+}
+
+void EditorApp::expandRom() {
+    commitWork();
+    std::string err;
+    if (!doc_.expandRom(&err)) {
+        setStatus("Cannot expand the ROM: " + err, true);
+        return;
+    }
+    // The emulators run a booted copy of the opened ROM, which has a different size now: boot them again.
+    RoomRenderer renderer;
+    if (!renderer.init(doc_.baseRom().bytes(), &err)) {
+        setStatus("ROM expanded, but the emulator does not start it: " + err, true);
+        return;
+    }
+    renderer_ = std::move(renderer);
+    renderer_.setHidePlayer(true);
+    demoRunner_ = DemoRunner{};
+    demoRunnerTried_ = false;
+    demoViewOn_ = false;
+    renderedVersion_ = ~0u;
+    refreshRender();
+    if (projectDir_.empty()) {
+        savePath_.clear();  // Save asks where: the 128 KB file is not overwritten by accident
+        setStatus("ROM expanded to 256 KB (banks 4-7 are free space). Save it to keep the change.");
+    } else {
+        setStatus("ROM expanded to 256 KB. Save to disassembly turns EXPANDED_ROM on in bank_val.inc.");
+    }
+}
+
+void EditorApp::drawExpandPopup() {
+    const char* const title = "Expand the ROM to 256 KB?";
+    if (openExpandPopup_) {
+        ImGui::OpenPopup(title);
+        openExpandPopup_ = false;
+    }
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::PushTextWrapPos(500);
+    ImGui::TextUnformatted("The ROM gets 4 more 32 KB banks (banks 4-7; still mapper 7). The game plays as before: the new "
+                           "banks are free space for tables that have no room to grow now.");
+    ImGui::Spacing();
+    ImGui::TextColored(ImVec4(1, 0.4f, 0.35f, 1), "This is one-way: the editor never makes the ROM 128 KB again, and undo "
+                                                  "(Ctrl+Z) does not reverse it.");
+    ImGui::Spacing();
+    const char* lines[] = {
+        projectDir_.empty() ? "Saving writes a 256 KB ROM. Save asks for a file name, so the 128 KB file can be kept."
+                            : "Save to disassembly sets EXPANDED_ROM = 1 in bank_val.inc; assemble.bat then builds "
+                              "_solstice_256k.nes.",
+        "It needs an emulator or cartridge that runs 256 KB mapper 7 games (AOROM): FCEUX, Mesen, puNES and the "
+        "EverDrive N8 PRO do."};
+    for (const char* line : lines) {
+        ImGui::Bullet();
+        ImGui::TextUnformatted(line);
+    }
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const bool go = ImGui::Button("Expand", ImVec2(120, 0));
+    ImGui::SameLine();
+    const bool cancel = ImGui::Button("Cancel", ImVec2(120, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape);
+    if (go || cancel) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (go) expandRom();
 }
 
 void EditorApp::drawRoomList() {
@@ -1628,6 +1695,7 @@ std::vector<EditorApp::StatusPiece> EditorApp::statusPieces() const {
     }
     if (doc_.keyExitPatchEnabled()) out.push_back({"|  key-exit fix on", dim, false});
     if (doc_.specialTimingPatchEnabled()) out.push_back({"|  special-timing fix on", dim, false});
+    if (doc_.expanded()) out.push_back({"|  256 KB ROM", dim, false});
     std::snprintf(buf, sizeof buf, "|  render %.1f ms", renderMs_);
     out.push_back({buf, dim, false});
     out.push_back({std::string("|  ") + (doc_.dirty() ? "unsaved changes" : "saved") + (savePath_.empty() ? "" : " -> " + savePath_), dim, false});

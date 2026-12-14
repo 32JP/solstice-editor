@@ -55,7 +55,8 @@ that: it checks out the disassembly, assembles the ROM and runs every test on Wi
 soledit [rom.nes] [--room XX] [--zoom N] [--grid] [--outlines] [--select N] [--select-all] [--resize XX] [--screenshot out.png]
 ```
 
-Without a path it looks for `_solstice.nes` next to the executable and up to two folders above it.
+Without a path it looks for `_solstice.nes` next to the executable and up to two folders above it. It opens the original
+128 KB ROM and the expanded 256 KB one (see File > Expand ROM to 256 KB below).
 Every change is re-rendered through the game's own code, so the canvas shows exactly what the game will show.
 
 | Keys | Action |
@@ -232,7 +233,8 @@ on Windows; on PATH elsewhere) and takes a few seconds. It is also `soltool expo
    `bank_val.inc` (1 = fixed, 0 = original; a fix turned off is written as 0 and its blocks stay).
 5. The result is assembled and must equal the ROM; only then are files written (only those whose text changed).
 Changed instructions other than the known fixes, bytes inside `.incbin` data and an iNES header that differs are
-refused with the address.
+refused with the address. A 256 KB ROM turns the disassembly's `EXPANDED_ROM` switch (`bank_val.inc`) on; a 128 KB ROM
+is refused by a disassembly that is already 256 KB.
 
 File > Open disassembly folder works on the disassembly directly (`soledit <folder>` and the last opened folder work
 too). The folder is assembled as `assemble.bat` does, in a temporary copy (a few seconds; the folder is not touched),
@@ -289,6 +291,14 @@ the exit/object rules, staff piece checks, climber routes, teleporter table and 
 (Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the
 credit checkpoints are kept (those update when a credit is placed).
 
+File > Expand ROM to 256 KB makes the ROM the expanded size: 8 PRG banks instead of 4, still mapper 7 (the 256 KB size
+is AOROM). Banks 0-3 do not change; banks 4-7 are free space with the `$FE00-$FFF9` code and the vectors every bank
+needs, the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`, `soltool expand`). The game plays
+exactly as before. It asks first and is one-way: undo does not reverse it and the editor never makes a ROM 128 KB again.
+Save then asks for a file name, so the 128 KB file can be kept; with a disassembly folder open, Save to disassembly turns
+`EXPANDED_ROM` on. The status bar says "256 KB ROM". Moving tables into the new banks comes in later versions
+(`../_misc/documentation/expanded rom.txt`).
+
 World map (View > World map, M): the rooms connected to the current one through side exits, laid out like the in-game
 minimap and centred on the current room. The small map is resized by dragging its bottom-right corner. Click a room to open it, right-click for its hole/ceiling/teleporter destination (the T and arrow buttons do the same for the opened room), hold
 the middle button to pan, wheel to zoom; hovering shows the room ID and objects. Floors use the room's first palette
@@ -327,7 +337,12 @@ soltool render    <rom> <id|all> <dir>  render rooms via the built-in emulator (
 soltool edittest  <rom> <dir>         edit room 00 in memory and verify the render changes
 soltool solvetiles <rom> [--normals]  re-derive block tile numbers with the game and compare with the ROM
 soltool exportasm <rom> <dir> [--dry-run]  make the disassembly in <dir> build exactly <rom> (see File > Export to disassembly)
+soltool expand    <rom> <out.nes>     make a 128 KB ROM 256 KB (see File > Expand ROM to 256 KB)
 ```
+
+`expanded_rom` (ctest) checks the expansion against the disassembly's 256 KB build, runs both sizes side by side in the
+emulator, and opens, saves, re-bases and exports an expanded document. `roundtrip_identical`, `document_edit_save`,
+`objects`, `teleporters_match_game` and `demos_match_game` also run on the test ROM expanded to 256 KB (`*_256k`).
 
 `asm_export_assembles` (ctest) exports into a copy of the disassembly (`SOLSTICE_DISASM`, default `..`) and assembles
 it: the original ROM, an edited room bank with moved rooms, in-place edits, game fixes on/off, and refused edits. It is

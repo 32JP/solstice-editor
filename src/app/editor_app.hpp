@@ -76,6 +76,8 @@ public:
     void importDemoMovie(const std::string& path) { showDemos_ = true; openDemoMovie(path); }
     void requestClearPopup() { openClearPopup_ = true; }
     void clearAllData();  // File > Clear all room data, without asking
+    void requestExpandPopup() { openExpandPopup_ = true; }
+    void expandRom();  // File > Expand ROM to 256 KB, without asking
     void setMapView(bool shown, bool maximized, bool minimized) {  // for screenshots
         showWorldMap_ = shown;
         mapMaximized_ = maximized;
@@ -123,6 +125,8 @@ private:
     void drawQuitPopup();
     void drawClearPopup();
     bool openClearPopup_ = false;
+    void drawExpandPopup();
+    bool openExpandPopup_ = false;
     double clearPopupTime_ = 0;  // when it opened: Yes unlocks 3 seconds later
     void commitWork();
     void setTool(Tool t);

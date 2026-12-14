@@ -1,5 +1,6 @@
 #pragma once
-// iNES ROM access for Solstice (mapper 7 / AxROM, 4 x 32 KB PRG banks, CHR-RAM).
+// iNES ROM access for Solstice (mapper 7 / AxROM, CHR-RAM): the original 128 KB (4 x 32 KB PRG banks) or the
+// expanded 256 KB (8 banks; core/expand.hpp).
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -13,8 +14,15 @@ class Rom {
 public:
     static constexpr std::size_t kHeaderSize = 16;
     static constexpr std::size_t kBankSize = 0x8000;
-    static constexpr int kBankCount = 4;
+    static constexpr int kBankCount = 4;          // the original game
+    static constexpr int kExpandedBankCount = 8;  // the expanded 256 KB ROM
     static constexpr int kRoomBank = 3;  // "bank_FF" in the disassembly
+
+    // PRG banks in this ROM (4 or 8; 4 before anything is loaded).
+    int bankCount() const {
+        return data_.size() >= kHeaderSize + kExpandedBankCount * kBankSize ? kExpandedBankCount : kBankCount;
+    }
+    bool expanded() const { return bankCount() == kExpandedBankCount; }
 
     bool load(const std::string& path, std::string* error = nullptr);
     bool save(const std::string& path, std::string* error = nullptr) const;
@@ -27,9 +35,9 @@ public:
     }
 
     // An address below $8000 (a pointer read from a ROM whose code is not the original game's) wraps into
-    // the bank instead of reading outside it.
+    // the bank instead of reading outside it; a bank number wraps like the mapper's bank bits do.
     std::size_t offset(int bank, u16 addr) const {
-        return kHeaderSize + static_cast<std::size_t>(bank & (kBankCount - 1)) * kBankSize + (addr & 0x7FFFu);
+        return kHeaderSize + static_cast<std::size_t>(bank & (bankCount() - 1)) * kBankSize + (addr & 0x7FFFu);
     }
 
     const std::vector<u8>& bytes() const { return data_; }

@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <set>
 #include <sstream>
@@ -1039,6 +1040,31 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         if (error) *error = "the disassembly does not assemble as it is: " + why;
         return false;
     }
+    // The ROM size (_misc/documentation/expanded rom.txt). A 256 KB ROM turns a 128 KB disassembly's EXPANDED_ROM
+    // switch on (bank_04.asm-bank_07.asm are already there); the other way is refused, the expansion is one-way.
+    bool turnOnExpanded = false;
+    if (rom.expanded() && !was.expanded()) {
+        std::string val;
+        {
+            std::ifstream in(base + "bank_val.inc", std::ios::binary);
+            val.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        if (asmExpandedSwitch(val) < 0) {
+            if (error) *error = "the ROM is 256 KB, and this disassembly cannot build one (bank_val.inc has no EXPANDED_ROM "
+                                "switch: it is older than the 256 KB support)";
+            return false;
+        }
+        if (!work.writeFile("bank_val.inc", setAsmExpandedSwitch(val, true), error)) return false;
+        if (!work.assemble(tools, was, &why)) {
+            if (error) *error = "the disassembly does not assemble as 256 KB (EXPANDED_ROM = 1): " + why;
+            return false;
+        }
+        turnOnExpanded = true;
+    } else if (!rom.expanded() && was.expanded()) {
+        if (error) *error = "the disassembly is 256 KB (EXPANDED_ROM = 1) and the ROM is 128 KB: expand the ROM first "
+                            "(File > Expand ROM to 256 KB); a disassembly is never made 128 KB again";
+        return false;
+    }
     if (rom.bytes().size() != was.bytes().size()) {
         if (error) *error = "the ROM and the disassembly have different sizes";
         return false;
@@ -1264,6 +1290,7 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
             }
         }
         valText = joinAsm(v);
+        if (turnOnExpanded) valText = setAsmExpandedSwitch(valText, true);
     }
 
     auto isCovered = [&](long off) {

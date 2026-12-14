@@ -55,7 +55,7 @@ std::vector<AsmLabel> parseLd65Labels(const std::string& debugInfo) {
         if (field(s, "type") != "lab") continue;
         const std::string scope = field(s, "scope"), val = field(s, "val");
         const auto m = scopeModule.find(std::atoi(scope.c_str()));
-        if (scope.empty() || val.empty() || m == scopeModule.end() || m->second < 0 || m->second > 3) continue;
+        if (scope.empty() || val.empty() || m == scopeModule.end() || m->second < 0 || m->second >= Rom::kExpandedBankCount) continue;
         AsmLabel l;
         l.bank = m->second;
         l.name = field(s, "name");

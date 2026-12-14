@@ -17,7 +17,8 @@ public:
     bool open(Rom rom, const std::string& path, std::string* error);
     // Replaces the opened ROM with `rom` (the disassembly assembled again after its files changed).
     // Unsaved edits, undo history and the chosen game fixes are kept and are written over the new
-    // ROM; without unsaved edits this is the same as opening it.
+    // ROM; without unsaved edits this is the same as opening it. A 128 KB `rom` is expanded again when
+    // this document was expanded and not saved yet (the disassembly is still 128 KB until it is).
     bool rebase(Rom rom, std::string* error);
     // The edits were written somewhere else (the disassembly): no longer unsaved.
     void markSaved() { savedVersion_ = version_; }
@@ -75,6 +76,11 @@ public:
     bool upgradedSpecialTimingPatch() const { return upgradedSpecialTimingPatch_; }
     // The ROM rooms are built into: the opened ROM plus the enabled code patches.
     Rom buildBase() const;
+
+    // The expanded 256 KB ROM (core/expand.hpp). Expanding is one-way and not undoable: the opened ROM gets banks
+    // 4-7; the room edits and their history are kept. Written when the ROM is saved (or exported).
+    bool expanded() const { return base_.expanded(); }
+    bool expandRom(std::string* error);
 
 private:
     static constexpr std::size_t kMaxUndo = 300;

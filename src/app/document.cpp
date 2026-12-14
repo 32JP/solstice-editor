@@ -2,6 +2,7 @@
 
 #include <fstream>
 
+#include "core/expand.hpp"
 #include "core/room_json.hpp"
 
 namespace sol {
@@ -19,6 +20,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     const unsigned version = version_, saved = savedVersion_;
     const bool keyExit = keyExitPatch_, timing = specialTimingPatch_;
     const bool wasDirty = dirty();
+    if (expanded() && !rom.expanded() && !sol::expandRom(rom, error)) return false;
     if (!open(std::move(rom), path_, error)) return false;
     if (!wasDirty) return true;
     bank_ = std::move(bank);
@@ -95,6 +97,12 @@ void Document::setSpecialTimingPatch(bool on) {
     if (on == specialTimingPatch_ || !canToggleSpecialTimingPatch()) return;
     specialTimingPatch_ = on;
     ++version_;  // not undoable, like the other game fixes; saved with the ROM
+}
+
+bool Document::expandRom(std::string* error) {
+    if (!open_ || !sol::expandRom(base_, error)) return false;
+    ++version_;  // unsaved; not undoable (the room edits' history stays)
+    return rebuild(error, nullptr);
 }
 
 Rom Document::buildBase() const {

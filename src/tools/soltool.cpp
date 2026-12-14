@@ -7,6 +7,7 @@
 //   soltool render    <rom> <id|all> <dir>  render rooms through the emulator (PNG + contact sheets)
 //   soltool edittest  <rom> <dir>         edit a room in memory and check the render changes
 //   soltool exportasm <rom> <dir> [--dry-run]  write the editor's regions into the disassembly
+//   soltool expand    <rom> <out.nes>     make a 128 KB ROM 256 KB (banks 4-7; core/expand.hpp)
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -21,6 +22,7 @@
 
 #include "core/asm_export.hpp"
 #include "core/climber_routes.hpp"
+#include "core/expand.hpp"
 #include "core/objects.hpp"
 #include "core/room_json.hpp"
 #include "core/png.hpp"
@@ -577,6 +579,17 @@ int cmdClimbCheck(const char* romPath, int frames, const char* onlyRoom) {
     return bad ? 1 : 0;
 }
 
+int cmdExpand(const char* in, const char* out) {
+    Rom rom;
+    std::string err;
+    if (!rom.load(in, &err) || !expandRom(rom, &err) || !rom.save(out, &err)) {
+        std::fprintf(stderr, "%s\n", err.c_str());
+        return 1;
+    }
+    std::printf("wrote %s: %zu bytes (256 KB)\n", out, rom.bytes().size());
+    return 0;
+}
+
 void usage() {
     std::fprintf(stderr,
                  "usage:\n"
@@ -584,7 +597,8 @@ void usage() {
                  "  soltool jsontest  <rom>\n"
                  "  soltool dump      <rom> <out.json>\n"
                  "  soltool stats     <rom>\n"
-                 "  soltool exportasm <rom> <disassembly folder> [--dry-run]\n");
+                 "  soltool exportasm <rom> <disassembly folder> [--dry-run]\n"
+                 "  soltool expand    <rom> <out.nes>\n");
 }
 
 }  // namespace
@@ -607,6 +621,7 @@ int main(int argc, char** argv) {
     if (cmd == "render" && argc >= 5) return cmdRender(argv[2], argv[3], argv[4]);
     if (cmd == "solvetiles") return cmdSolveTiles(argv[2], argc > 3 && std::strcmp(argv[3], "--normals") == 0);
     if (cmd == "edittest" && argc >= 4) return cmdEditTest(argv[2], argv[3]);
+    if (cmd == "expand" && argc >= 4) return cmdExpand(argv[2], argv[3]);
     usage();
     return 2;
 }

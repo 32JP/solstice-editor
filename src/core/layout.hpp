@@ -17,7 +17,7 @@
 namespace sol {
 
 struct AsmLabel {
-    int bank = 0;  // 0-3 (bank_00, bank_01, bank_02, bank_FF)
+    int bank = 0;  // 0-3 (bank_00, bank_01, bank_02, bank_FF), 4-7 in the expanded ROM (bank_04-bank_07)
     std::string name;
     u16 value = 0;
 };
