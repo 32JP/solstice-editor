@@ -104,6 +104,9 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
     renderedVersion_ = ~0u;
     selectRoom(0, false);
     setStatus("Opened " + path);
+    if (doc_.movedTablesOnOpen())
+        setStatus("Opened " + path + ". Its tables (key/detonator rules, teleporters, demos, climber routes) were moved to bank 4, "
+                  "as 256 KB ROMs have them now: save to keep the change.");
     if (doc_.upgradedSpecialTimingPatch())
         setStatus("Opened " + path + ". It has the first version of the special-timing fix, which breaks detonators "
                   "on real hardware: replaced with the fixed version, save to write it.");
@@ -1152,13 +1155,16 @@ void EditorApp::expandRom() {
     demoRunner_ = DemoRunner{};
     demoRunnerTried_ = false;
     demoViewOn_ = false;
+    workRoutes_ = doc_.bank().routes;  // the tables are in bank 4 now, with more room
+    workTriggers_ = doc_.bank().triggers;
+    workTeleporters_ = doc_.bank().teleporters;
     renderedVersion_ = ~0u;
     refreshRender();
     if (projectDir_.empty()) {
         savePath_.clear();  // Save asks where: the 128 KB file is not overwritten by accident
-        setStatus("ROM expanded to 256 KB (banks 4-7 are free space). Save it to keep the change.");
+        setStatus("ROM expanded to 256 KB: the key/detonator rules, teleporters, demos and climber routes are in bank 4 now. Save it to keep the change.");
     } else {
-        setStatus("ROM expanded to 256 KB. Save to disassembly turns EXPANDED_ROM on in bank_val.inc.");
+        setStatus("ROM expanded to 256 KB: the tables are in bank 4 now. Save to disassembly turns EXPANDED_ROM on in bank_val.inc.");
     }
 }
 
@@ -1170,8 +1176,9 @@ void EditorApp::drawExpandPopup() {
     }
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::PushTextWrapPos(500);
-    ImGui::TextUnformatted("The ROM gets 4 more 32 KB banks (banks 4-7; still mapper 7). The game plays as before: the new "
-                           "banks are free space for tables that have no room to grow now.");
+    ImGui::TextUnformatted("The ROM gets 4 more 32 KB banks (banks 4-7; still mapper 7). The key/detonator rules, teleporters, "
+                           "gameplay demos and climber routes move to bank 4 and get much more room. The game plays as before, "
+                           "but room changes take slightly longer (most noticeable with teleporters).");
     ImGui::Spacing();
     ImGui::TextColored(ImVec4(1, 0.4f, 0.35f, 1), "This is one-way: the editor never makes the ROM 128 KB again, and undo "
                                                   "(Ctrl+Z) does not reverse it.");

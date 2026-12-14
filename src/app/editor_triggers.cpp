@@ -22,6 +22,7 @@ const ImVec4 kWarnText(1.0f, 0.75f, 0.3f, 1.0f);
 const char* const kRulesFullHint =
     "\n\nThe table is full. The game itself has no limit: in the disassembly, add 4 $FF bytes per rule\n"
     "after the table (the code after it moves), then open the folder with File > Open disassembly folder.";
+const char* const kRulesFullHintExpanded = "\n\nThe table is full (bank 4 has room for 63 rules).";
 
 const u8 kExitBits[4] = {kExitBitNW, kExitBitNE, kExitBitSE, kExitBitSW};
 
@@ -147,9 +148,11 @@ void EditorApp::drawExitTriggersSection() {
         }
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Bank 0 sub_9CE4_check_hidden_exit (CMP #room at $9CEA, CMP #exit at $9CEF). Only one room can have it.\n"
+        ImGui::SetTooltip("%s Only one room can have it.\n"
                           "Not available while the room has key/detonator exit rules: the game would ignore them.\n"
                           "Currently: %s.",
+                          doc_.expanded() ? "Bank 4 tbl_8400_staff_checks (bytes 1-2, read by sub_8015_check_hidden_exit)."
+                                          : "Bank 0 sub_9CE4_check_hidden_exit (CMP #room at $9CEA, CMP #exit at $9CEF).",
                           t.staff6Room == kNoRoom ? "no room" : ("room $" + [&] {
                               char h[4];
                               std::snprintf(h, sizeof h, "%02X", t.staff6Room);
@@ -190,7 +193,7 @@ void EditorApp::drawExitTriggersSection() {
         ImGui::PopID();
     }
     if (removeAt >= 0) t.exits.erase(t.exits.begin() + removeAt);
-    const bool full = static_cast<int>(t.exits.size()) >= exitRuleCapacity();
+    const bool full = static_cast<int>(t.exits.size()) >= t.exitCapacity;
     ImGui::BeginDisabled(full || staff6Here);
     if (ImGui::Button("Add exit rule")) {
         TriggerRule r;
@@ -207,10 +210,11 @@ void EditorApp::drawExitTriggersSection() {
     }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Hide one of this room's exits until a key is collected or a detonator triggered (bank 0 tbl_9D42_exit_rules).%s",
-                          full ? kRulesFullHint : "");
+        ImGui::SetTooltip("Hide one of this room's exits until a key is collected or a detonator triggered (%s).%s",
+                          doc_.expanded() ? "bank 4 tbl_8200_exit_rules" : "bank 0 tbl_9D42_exit_rules",
+                          full ? (doc_.expanded() ? kRulesFullHintExpanded : kRulesFullHint) : "");
     ImGui::SameLine();
-    ImGui::TextDisabled("table %zu / %d entries (all rooms)", t.exits.size(), exitRuleCapacity());
+    ImGui::TextDisabled("table %zu / %d entries (all rooms)", t.exits.size(), t.exitCapacity);
     if (ImGui::Button("All exit rules...")) showExitRules_ = true;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("List, edit and remove the exit rules of every room.");
     if (inRoom > 1)
@@ -260,8 +264,10 @@ void EditorApp::drawObjectTriggersSection() {
         }
     }
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Bank 0 sub_9D6F_hide_objects (CMP #room at $9D81). Only one room can have it.\n"
-                          "Not available while the room has key/detonator object rules: the game would ignore them.");
+        ImGui::SetTooltip("%s Only one room can have it.\n"
+                          "Not available while the room has key/detonator object rules: the game would ignore them.",
+                          doc_.expanded() ? "Bank 4 tbl_8400_staff_checks (byte 3, read by sub_8073_hide_objects)."
+                                          : "Bank 0 sub_9D6F_hide_objects (CMP #room at $9D81).");
     if (staff5Here) {
         ImGui::PushTextWrapPos(0);
         if (objRulesHere > 0)
@@ -305,7 +311,7 @@ void EditorApp::drawObjectTriggersSection() {
         ImGui::PopID();
     }
     if (removeAt >= 0) t.objects.erase(t.objects.begin() + removeAt);
-    const bool full = static_cast<int>(t.objects.size()) >= objectRuleCapacity();
+    const bool full = static_cast<int>(t.objects.size()) >= t.objectCapacity;
     ImGui::BeginDisabled(full || staff5Here);
     if (ImGui::Button("Add object rule")) {
         TriggerRule r;
@@ -317,10 +323,11 @@ void EditorApp::drawObjectTriggersSection() {
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("Hide objects (ticked numbers) until a key is collected or a detonator triggered, or once it is\n"
-                          "(bank 0 tbl_9DD3_object_rules). Detonators get their two rules automatically.%s",
-                          full ? kRulesFullHint : "");
+                          "(%s). Detonators get their two rules automatically.%s",
+                          doc_.expanded() ? "bank 4 tbl_8300_object_rules" : "bank 0 tbl_9DD3_object_rules",
+                          full ? (doc_.expanded() ? kRulesFullHintExpanded : kRulesFullHint) : "");
     ImGui::SameLine();
-    ImGui::TextDisabled("table %zu / %d entries (all rooms)", t.objects.size(), objectRuleCapacity());
+    ImGui::TextDisabled("table %zu / %d entries (all rooms)", t.objects.size(), t.objectCapacity);
     if (ImGui::Button("All object rules...")) showObjectRules_ = true;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("List, edit and remove the object rules of every room.");
 }
@@ -347,8 +354,8 @@ void EditorApp::drawRuleListWindows() {
         ui::firstUseWindow(ImVec2(290, 90), ImVec2(600, 340));
         if (ImGui::Begin("Exit rules (all rooms)", &showExitRules_)) {
             ImGui::PushTextWrapPos(0);
-            ui::textWrappedDisabled("Bank 0 tbl_9D42_exit_rules: %zu / %d entries. Per room, the first rule whose state matches is used.",
-                                t.exits.size(), exitRuleCapacity());
+            ui::textWrappedDisabled("%s: %zu / %d entries. Per room, the first rule whose state matches is used.",
+                                doc_.expanded() ? "Bank 4 tbl_8200_exit_rules" : "Bank 0 tbl_9D42_exit_rules", t.exits.size(), t.exitCapacity);
             ImGui::PopTextWrapPos();
             int removeAt = -1;
             if (ImGui::BeginTable("exitrules", 5, flags)) {
@@ -395,8 +402,8 @@ void EditorApp::drawRuleListWindows() {
         ui::firstUseWindow(ImVec2(320, 450), ImVec2(600, 340));
         if (ImGui::Begin("Object rules (all rooms)", &showObjectRules_)) {
             ImGui::PushTextWrapPos(0);
-            ui::textWrappedDisabled("Bank 0 tbl_9DD3_object_rules: %zu / %d entries. Every matching rule hides its objects.",
-                                t.objects.size(), objectRuleCapacity());
+            ui::textWrappedDisabled("%s: %zu / %d entries. Every matching rule hides its objects.",
+                                doc_.expanded() ? "Bank 4 tbl_8300_object_rules" : "Bank 0 tbl_9DD3_object_rules", t.objects.size(), t.objectCapacity);
             ImGui::PopTextWrapPos();
             int removeAt = -1;
             if (ImGui::BeginTable("objrules", 5, flags)) {

@@ -27,7 +27,15 @@ struct TeleportTarget {
 constexpr RomAddr kTeleporterTable{0, 0x9564};
 
 constexpr RomEnd kTeleporterTableEnd{0, 0x957D};  // exclusive; code follows (3 pairs and the final $FF)
-constexpr std::size_t kMaxTeleporterEntries = 6;
+constexpr std::size_t kMaxTeleporterEntries = 6;   // the original game's table
+// Where the table is in `rom` and how many entries fit: bank 0 (6), or bank 4 in the expanded ROM
+// (core/expand.hpp: 31 pairs, tbl_8410_teleporter_pairs).
+struct TeleporterSite {
+    int bank = 0;
+    u16 table = 0, end = 0;
+    std::size_t capacity = kMaxTeleporterEntries;
+};
+TeleporterSite teleporterSite(const Rom& rom);
 
 struct TeleporterEntry {
     u8 room = 0, x = 0, y = 0, z = 0;
@@ -37,6 +45,7 @@ struct TeleporterEntry {
 struct Teleporters {
     bool loaded = false;                   // false: unknown code or table, never written (entries are still shown)
     std::vector<TeleporterEntry> entries;  // pairs = 0/1, 2/3, ...
+    std::size_t capacity = kMaxTeleporterEntries;  // entries that fit in the ROM it was read from
     bool operator==(const Teleporters& o) const { return loaded == o.loaded && entries == o.entries; }
 };
 Teleporters readTeleporters(const Rom& rom);
@@ -47,7 +56,6 @@ std::vector<TeleporterEntry> readTeleporterTable(const Rom& rom);  // entries in
 std::optional<TeleportTarget> teleporterDestination(const std::vector<TeleporterEntry>& t, int room);
 
 struct RoomBank;
-constexpr int kMaxTeleporterRooms = static_cast<int>(kMaxTeleporterEntries);
 bool isTeleporter(const SpecialBlock& b);
 int teleporterCount(const Room& r);
 // Room IDs with a teleporter block (one ID for rooms that share their data).

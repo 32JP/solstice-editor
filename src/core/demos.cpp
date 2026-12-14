@@ -3,11 +3,15 @@
 #include <cstdio>
 #include <map>
 
+#include "core/expand.hpp"
+
 namespace sol {
 
 namespace {
-// sub_BA8F_start_demo must read the tables from where they are expected, or they have been moved.
+// sub_BA8F_start_demo must read the tables from where they are expected, or they have been moved. (In the expanded
+// ROM the code is the expanded ROM's, which tablesInBank4() checks.)
 bool codeLooksOriginal(const Rom& rom) {
+    if (tablesInBank4(rom)) return true;
     auto loads = [&](u16 originalPc, u16 table) {  // LDA table-1,X
         const u16 pc = addrOfVerified(0, originalPc);
         return rom.read(0, pc) == 0xBD && rom.read16(0, static_cast<u16>(pc + 1)) == static_cast<u16>(table - 1);
@@ -15,6 +19,20 @@ bool codeLooksOriginal(const Rom& rom) {
     return loads(0xBA92, kDemoRooms) && loads(0xBA97, kDemoExits) && loads(0xBAA0, kDemoPtrLo) && loads(0xBAA5, kDemoPtrHi);
 }
 }  // namespace
+
+DemoSites demoSites(const Rom& rom) {
+    if (tablesInBank4(rom)) {
+        const int b = kTablesBank;
+        return {b, addrOf(b, kBank4DemoRooms), addrOf(b, kBank4DemoExits), addrOf(b, kBank4DemoPtrLo), addrOf(b, kBank4DemoPtrHi),
+                addrOf(b, kBank4DemoPool), endOf(b, kBank4DemoPoolEnd)};
+    }
+    return {0, kDemoRooms, kDemoExits, kDemoPtrLo, kDemoPtrHi, kDemoPoolStart, kDemoPoolEnd};
+}
+
+int demoPoolSize(const Rom& rom) {
+    const DemoSites s = demoSites(rom);
+    return s.poolEnd - s.pool;
+}
 
 int Demos::bytesUsed() const {
     std::vector<bool> used(inputs.size(), false);
@@ -28,56 +46,59 @@ int Demos::bytesUsed() const {
 Demos readDemos(const Rom& rom) {
     Demos d;
     if (!codeLooksOriginal(rom)) return d;
+    const DemoSites s = demoSites(rom);
     std::map<u16, int> at;
     for (int i = 0; i < kDemoCount; ++i) {
         const auto k = static_cast<std::size_t>(i);
-        d.room[k] = rom.read(0, static_cast<u16>(kDemoRooms + i));
-        d.exit[k] = rom.read(0, static_cast<u16>(kDemoExits + i));
-        const u16 addr = static_cast<u16>(rom.read(0, static_cast<u16>(kDemoPtrLo + i)) |
-                                          (rom.read(0, static_cast<u16>(kDemoPtrHi + i)) << 8));
-        if (addr < kDemoPoolStart || addr >= kDemoPoolEnd) return Demos{};
+        d.room[k] = rom.read(s.bank, static_cast<u16>(s.rooms + i));
+        d.exit[k] = rom.read(s.bank, static_cast<u16>(s.exits + i));
+        const u16 addr = static_cast<u16>(rom.read(s.bank, static_cast<u16>(s.ptrLo + i)) |
+                                          (rom.read(s.bank, static_cast<u16>(s.ptrHi + i)) << 8));
+        if (addr < s.pool || addr >= s.poolEnd) return Demos{};
         auto it = at.find(addr);
         if (it == at.end()) {
             std::vector<u8> in;
             u16 a = addr;
-            for (; a < kDemoPoolEnd && rom.read(0, a) != 0xFF; a = static_cast<u16>(a + 2)) {
-                in.push_back(rom.read(0, a));
-                in.push_back(rom.read(0, static_cast<u16>(a + 1)));
+            for (; a < s.poolEnd && rom.read(s.bank, a) != 0xFF; a = static_cast<u16>(a + 2)) {
+                in.push_back(rom.read(s.bank, a));
+                in.push_back(rom.read(s.bank, static_cast<u16>(a + 1)));
             }
-            if (a >= kDemoPoolEnd) return Demos{};
+            if (a >= s.poolEnd) return Demos{};
             in.push_back(0xFF);
             it = at.emplace(addr, static_cast<int>(d.inputs.size())).first;
             d.inputs.push_back(std::move(in));
         }
         d.inputOf[k] = it->second;
     }
+    d.poolSize = demoPoolSize(rom);
     d.loaded = true;
     return d;
 }
 
 bool writeDemos(Rom& rom, const Demos& d, std::string* error) {
     if (!d.loaded) return true;
-    if (d.bytesUsed() > demoPoolSize()) {
+    if (d.bytesUsed() > demoPoolSize(rom)) {
         if (error)
             *error = "gameplay demos need " + std::to_string(d.bytesUsed()) + " bytes but only " +
-                     std::to_string(demoPoolSize()) + " are available";
+                     std::to_string(demoPoolSize(rom)) + " are available";
         return false;
     }
+    const DemoSites s = demoSites(rom);
     std::vector<int> addrOf(d.inputs.size(), -1);  // in order of first use: the original packs back byte for byte
-    u16 cursor = kDemoPoolStart;
+    u16 cursor = s.pool;
     for (int i = 0; i < kDemoCount; ++i) {
         const auto k = static_cast<std::size_t>(i);
         const auto body = static_cast<std::size_t>(d.inputOf[k]);
         if (addrOf[body] < 0) {
             addrOf[body] = cursor;
-            for (u8 v : d.inputs[body]) rom.write(0, cursor++, v);
+            for (u8 v : d.inputs[body]) rom.write(s.bank, cursor++, v);
         }
-        rom.write(0, static_cast<u16>(kDemoRooms + i), d.room[k]);
-        rom.write(0, static_cast<u16>(kDemoExits + i), d.exit[k]);
-        rom.write(0, static_cast<u16>(kDemoPtrLo + i), static_cast<u8>(addrOf[body] & 0xFF));
-        rom.write(0, static_cast<u16>(kDemoPtrHi + i), static_cast<u8>(addrOf[body] >> 8));
+        rom.write(s.bank, static_cast<u16>(s.rooms + i), d.room[k]);
+        rom.write(s.bank, static_cast<u16>(s.exits + i), d.exit[k]);
+        rom.write(s.bank, static_cast<u16>(s.ptrLo + i), static_cast<u8>(addrOf[body] & 0xFF));
+        rom.write(s.bank, static_cast<u16>(s.ptrHi + i), static_cast<u8>(addrOf[body] >> 8));
     }
-    while (cursor < kDemoPoolEnd) rom.write(0, cursor++, 0xFF);
+    while (cursor < s.poolEnd) rom.write(s.bank, cursor++, 0xFF);
     return true;
 }
 

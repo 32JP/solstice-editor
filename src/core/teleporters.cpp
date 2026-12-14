@@ -3,20 +3,29 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "core/expand.hpp"
 #include "core/roombank.hpp"
 #include "core/triggers.hpp"
 
 namespace sol {
 
+TeleporterSite teleporterSite(const Rom& rom) {
+    if (tablesInBank4(rom))
+        return {kTablesBank, addrOf(kTablesBank, kBank4Teleporters), endOf(kTablesBank, kBank4TeleportersEnd),
+                static_cast<std::size_t>(2 * kBank4TeleporterPairs)};
+    return {0, kTeleporterTable, kTeleporterTableEnd, kMaxTeleporterEntries};
+}
+
 std::vector<TeleporterEntry> readTeleporterTable(const Rom& rom) {
+    const TeleporterSite s = teleporterSite(rom);
     std::vector<TeleporterEntry> out;
     for (int pair = 0; pair < 32; ++pair) {
-        const u16 a = static_cast<u16>(kTeleporterTable + pair * 8);
-        if (rom.read(0, a) == 0xFF) break;
+        const u16 a = static_cast<u16>(s.table + pair * 8);
+        if (rom.read(s.bank, a) == 0xFF) break;
         for (int k = 0; k < 2; ++k) {
             const u16 e = static_cast<u16>(a + k * 4);
-            out.push_back({rom.read(0, e), rom.read(0, static_cast<u16>(e + 1)), rom.read(0, static_cast<u16>(e + 2)),
-                           rom.read(0, static_cast<u16>(e + 3))});
+            out.push_back({rom.read(s.bank, e), rom.read(s.bank, static_cast<u16>(e + 1)), rom.read(s.bank, static_cast<u16>(e + 2)),
+                           rom.read(s.bank, static_cast<u16>(e + 3))});
         }
     }
     return out;
@@ -25,6 +34,12 @@ std::vector<TeleporterEntry> readTeleporterTable(const Rom& rom) {
 Teleporters readTeleporters(const Rom& rom) {
     Teleporters t;
     t.entries = readTeleporterTable(rom);
+    const TeleporterSite site = teleporterSite(rom);
+    t.capacity = site.capacity;
+    if (site.bank == kTablesBank) {  // the expanded ROM's code (tablesInBank4)
+        t.loaded = t.entries.size() <= site.capacity;
+        return t;
+    }
     auto op = [&](u16 originalPc, u8 code, int offset) {
         const u16 pc = addrOfVerified(0, originalPc);
         return rom.read(0, pc) == code && rom.read16(0, static_cast<u16>(pc + 1)) == static_cast<u16>(kTeleporterTable + offset);
@@ -37,15 +52,16 @@ Teleporters readTeleporters(const Rom& rom) {
 
 bool writeTeleporters(Rom& rom, const Teleporters& t, std::string* error) {
     if (!t.loaded) return true;
-    if (t.entries.size() > kMaxTeleporterEntries || t.entries.size() % 2) {
-        if (error) *error = "the teleporter table must hold at most 3 pairs";
+    const TeleporterSite s = teleporterSite(rom);
+    if (t.entries.size() > s.capacity || t.entries.size() % 2) {
+        if (error) *error = "the teleporter table must hold at most " + std::to_string(s.capacity / 2) + " pairs";
         return false;
     }
-    u16 a = kTeleporterTable;
+    u16 a = s.table;
     for (const auto& e : t.entries)
-        for (u8 v : {e.room, e.x, e.y, e.z}) rom.write(0, a++, v);
+        for (u8 v : {e.room, e.x, e.y, e.z}) rom.write(s.bank, a++, v);
     // $FF everywhere: the game compares the first pair before it looks for the end of the table.
-    while (a < kTeleporterTableEnd) rom.write(0, a++, 0xFF);
+    while (a < s.end) rom.write(s.bank, a++, 0xFF);
     return true;
 }
 
@@ -98,7 +114,7 @@ bool linkTeleporters(const RoomBank& bank, Teleporters& t, int a, int b, std::st
         return false;
     };
     if (!t.loaded) return fail("this ROM's teleporter code or table is not the known one");
-    if (t.entries.size() + 2 > kMaxTeleporterEntries) return fail("the teleporter table is full (3 pairs)");
+    if (t.entries.size() + 2 > t.capacity) return fail("the teleporter table is full");
     if (sameRoom(bank, a, b)) return fail("a teleporter cannot lead to its own room");
     if (teleporterPairOf(bank, t, a) >= 0 || teleporterPairOf(bank, t, b) >= 0) return fail("the room is already linked");
     std::vector<TeleporterEntry> add;

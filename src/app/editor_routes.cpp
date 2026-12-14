@@ -333,7 +333,7 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("   End, back to entry 1");
     const int used = workRoutes_.bytesUsed();
-    ImGui::BeginDisabled(used >= routePoolSize());
+    ImGui::BeginDisabled(used >= workRoutes_.poolSize);
     if (ImGui::SmallButton("Add entry")) {
         RouteEntry e;
         e.dir = route.empty() ? 0 : (route.back().dir + 1) & 3;
@@ -343,11 +343,11 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    ImGui::TextDisabled("route data %d / %d bytes (all routes)", used, routePoolSize());
+    ImGui::TextDisabled("route data %d / %d bytes (all routes)", used, workRoutes_.poolSize);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("All 18 routes share %d bytes in bank 3. Entries marked \"not reached\" can be\n"
+        ImGui::SetTooltip("All 18 routes share %d bytes in bank %d. Entries marked \"not reached\" can be\n"
                           "removed to make room (in the climber's own room; check the other rooms using it).",
-                          routePoolSize());
+                          workRoutes_.poolSize, doc_.expanded() ? 4 : 3);
 }
 
 }  // namespace sol

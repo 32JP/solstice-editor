@@ -29,9 +29,10 @@ bool EditorApp::canAddTeleporter(std::string* why) const {
     const std::vector<int> rooms = teleporterRooms(doc_.bank());
     int others = 0;
     for (int id : rooms) others += doc_.bank().idToRoom[static_cast<std::size_t>(id)] != doc_.bank().idToRoom[static_cast<std::size_t>(current_)];
-    if (others < kMaxTeleporterRooms) return true;
+    const int maxRooms = static_cast<int>(doc_.bank().teleporters.capacity);
+    if (others < maxRooms) return true;
     if (why) {
-        *why = "There are already " + std::to_string(others) + " teleporters (3 pairs): rooms";
+        *why = "There are already " + std::to_string(others) + " teleporters (" + std::to_string(maxRooms / 2) + " pairs): rooms";
         for (int id : rooms) *why += " " + hexId(id);
         *why += ".";
     }
@@ -322,7 +323,8 @@ void EditorApp::drawTeleporterWindow() {
     const RoomBank& bank = doc_.bank();
     if (!t.loaded) ui::textWrappedColored(kWarnText, "This ROM's teleporter code or table is not the known one: it cannot be edited.");
     ImGui::BeginDisabled(!t.loaded);
-    ui::textWrappedDisabled("Bank 0 tbl_9564_teleporter_pairs: %zu / %zu pairs. The rooms of a pair lead to each other.", t.entries.size() / 2, kMaxTeleporterEntries / 2);
+    ui::textWrappedDisabled("%s: %zu / %zu pairs. The rooms of a pair lead to each other.",
+                            doc_.expanded() ? "Bank 4 tbl_8410_teleporter_pairs" : "Bank 0 tbl_9564_teleporter_pairs", t.entries.size() / 2, t.capacity / 2);
     int remove = -1;
     if (ImGui::BeginTable("pairs", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV | ImGuiTableFlags_SizingFixedFit)) {
         ImGui::TableSetupColumn("Pair");
@@ -370,7 +372,7 @@ void EditorApp::drawTeleporterWindow() {
 
     ImGui::SeparatorText("Link this room's teleporter");
     const int pair = teleporterPairOf(bank, t, current_);
-    const bool full = t.entries.size() + 2 > kMaxTeleporterEntries;
+    const bool full = t.entries.size() + 2 > t.capacity;
     const char* blocked = !hasTeleporter() ? "This room has no teleporter block." : pair >= 0 ? "This room's teleporter is already linked."
                         : full             ? "The table is full: remove a pair first." : nullptr;
     if (blocked) ui::textWrappedColored(kWarnText, "Room $%02X: %s", current_, blocked);

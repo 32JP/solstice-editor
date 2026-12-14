@@ -115,9 +115,10 @@ std::string objectMapLabel(u8 id) {
 std::vector<RouteStep> climberRoute(const Rom& rom, int route) {
     std::vector<RouteStep> steps;
     if (route < 0 || route >= 0x12) return steps;
-    const int b = Rom::kRoomBank;
-    const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(kRoutePtrLo + route)) |
-                                      (rom.read(b, static_cast<u16>(kRoutePtrHi + route)) << 8));
+    const RouteSites s = routeSites(rom);
+    const int b = s.bank;
+    const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(s.ptrLo + route)) |
+                                      (rom.read(b, static_cast<u16>(s.ptrHi + route)) << 8));
     for (int k = 0; k < 32; ++k) {
         const u8 v = rom.read(b, static_cast<u16>(addr + k));
         if (v == 0xFF) break;

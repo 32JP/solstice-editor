@@ -200,7 +200,8 @@ int main(int argc, char** argv) {
     }
     std::string err, notice;
     clearLayout();
-    CHECK(exitRuleCapacity() == kOriginalExitTriggerCapacity && objectRuleCapacity() == kOriginalObjectTriggerCapacity);
+    const Rom none;  // capacities of a 128 KB ROM depend only on the layout
+    CHECK(exitRuleCapacity(none) == kOriginalExitTriggerCapacity && objectRuleCapacity(none) == kOriginalObjectTriggerCapacity);
 
     // 1. The game's code.
     Document a;
@@ -250,7 +251,7 @@ int main(int argc, char** argv) {
         return failures ? 1 : 77;
     }
     setLayout(build.labels);
-    CHECK(exitRuleCapacity() == 17 && objectRuleCapacity() == 12);
+    CHECK(exitRuleCapacity(none) == 17 && objectRuleCapacity(none) == 12);
     CHECK(addrOf(0, 0x9D42) == 0x9D42 - 36 && addrOf(0, 0x9D6F) == 0x9D6F - 12 && addrOf(0, 0x9DF8) == 0x9DF8 &&
           addrOf(0, 0xFCB9) == 0xFCB9);
 

@@ -2,8 +2,12 @@
 
 #include <fstream>
 
+#include "core/climber_routes.hpp"
+#include "core/demos.hpp"
 #include "core/expand.hpp"
 #include "core/room_json.hpp"
+#include "core/teleporters.hpp"
+#include "core/triggers.hpp"
 
 namespace sol {
 
@@ -33,7 +37,24 @@ bool Document::rebase(Rom rom, std::string* error) {
     return true;
 }
 
+namespace {
+// How much the tables can hold follows the ROM they are written into (expanding makes them bigger).
+void setTableCapacities(RoomBank& b, const Rom& rom) {
+    b.triggers.exitCapacity = exitRuleCapacity(rom);
+    b.triggers.objectCapacity = objectRuleCapacity(rom);
+    b.teleporters.capacity = teleporterSite(rom).capacity;
+    b.demos.poolSize = demoPoolSize(rom);
+    b.routes.poolSize = routePoolSize(rom);
+}
+}  // namespace
+
 bool Document::open(Rom rom, const std::string& path, std::string* error) {
+    // A 256 KB ROM from before the tables moved to bank 4: move them now (saved with the ROM).
+    bool moved = false;
+    if (rom.expanded() && !tablesInBank4(rom) && patchState(rom, expandedCodePatch()) == PatchState::NotApplied) {
+        std::string why;
+        moved = moveTablesToBank4(rom, &why);
+    }
     RoomBank bank;
     if (!decodeRoomBank(rom, bank, error)) return false;
     base_ = rom;
@@ -54,6 +75,8 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     baseSpecialTimingPatch_ = patchState(base_, specialTimingPatch());
     specialTimingPatch_ = upgradedSpecialTimingPatch_ || baseSpecialTimingPatch_ == PatchState::Applied;
     if (upgradedSpecialTimingPatch_) version_ = 1;  // unsaved change
+    movedTablesOnOpen_ = moved;
+    if (moved) version_ = 1;
     open_ = true;
     return true;
 }
@@ -102,6 +125,7 @@ void Document::setSpecialTimingPatch(bool on) {
 bool Document::expandRom(std::string* error) {
     if (!open_ || !sol::expandRom(base_, error)) return false;
     ++version_;  // unsaved; not undoable (the room edits' history stays)
+    setTableCapacities(original_, base_);
     return rebuild(error, nullptr);
 }
 
@@ -114,6 +138,7 @@ Rom Document::buildBase() const {
 }
 
 bool Document::rebuild(std::string* error, std::string* notice) {
+    setTableCapacities(bank_, base_);  // an undo step can come from before the ROM was expanded
     syncTeleporterTable(bank_, bank_.teleporters);  // likewise
     if (bank_.creditsLoaded) syncCreditTable(bank_);  // checkpoints follow the placed credits (derived data, no undo step)
     const Rom base = buildBase();

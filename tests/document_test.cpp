@@ -116,7 +116,7 @@ int main(int argc, char** argv) {
     {
         Document c2;
         CHECK(c2.open(romPath, &err));
-        CHECK(c2.bank().demos.loaded && c2.bank().demos.bytesUsed() == demoPoolSize());  // original fills its space
+        CHECK(c2.bank().demos.loaded && c2.bank().demos.bytesUsed() == kDemoPoolEnd - kDemoPoolStart);  // the original's input fills the original space
         const Rom before = c2.baseRom();
         c2.beginChange();
         c2.bank().room(1).size = 3;
@@ -143,19 +143,21 @@ int main(int argc, char** argv) {
             CHECK(dm.room[k] == 0 && dm.exit[k] == 1);
             CHECK((dm.inputs[static_cast<std::size_t>(dm.inputOf[k])] == std::vector<u8>{0xFE, 0x01, 0xFE, 0x40, 0xFF}));
         }
-        CHECK(before.read(0, kTeleporterTable) == 0xB2);
+        const TeleporterSite ts = teleporterSite(c3.baseRom());  // bank 0, or bank 4 in a 256 KB ROM
+        CHECK(before.read(ts.bank, ts.table) == 0xB2);
         CHECK(c3.bank().teleporters.loaded && c3.bank().teleporters.entries.empty());
-        for (u16 a = kTeleporterTable; a < kTeleporterTableEnd; ++a) CHECK(c3.baseRom().read(0, a) == 0xFF);
+        for (u16 a = ts.table; a < ts.end; ++a) CHECK(c3.baseRom().read(ts.bank, a) == 0xFF);
         // Only the known tables change; cut-scene rooms, code and graphics stay.
         const Rom after = c3.baseRom();
         auto in = [](unsigned a, unsigned lo, unsigned hi) { return a >= lo && a < hi; };
         bool other = false;
-        for (int b = 0; b < 4; ++b)
+        for (int b = 0; b < after.bankCount(); ++b)
             for (unsigned a = 0x8000; a < 0x10000; ++a) {
                 if (before.read(b, static_cast<u16>(a)) == after.read(b, static_cast<u16>(a))) continue;
                 const bool ok = b == 0 ? in(a, 0xBAB2, 0xBBA0) || in(a, kTeleporterTable, kTeleporterTableEnd) || in(a, 0x9D42, 0x9D6F) || in(a, 0x9DD3, 0x9DF8) ||
                                              a == kStaff5RoomOperand || a == kStaff6RoomOperand
-                                       : b == 3 && (in(a, 0x8000, 0xE56F) || in(a, kRoutePtrLo, kRoutePoolEnd));
+                                : b == 3 ? in(a, 0x8000, 0xE56F) || in(a, kRoutePtrLo, kRoutePoolEnd)
+                                         : b == 4 && in(a, 0x8200, 0x8F00);  // the expanded ROM's tables
                 if (!ok) other = true;
             }
         CHECK(!other);

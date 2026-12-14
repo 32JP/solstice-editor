@@ -193,7 +193,9 @@ int main(int argc, char** argv) {
     // --- climber routes (bank 3 $E648/$E65A, pool $E66C-$E6E3) ---------------------------------
     {
         const ClimberRoutes routes = readClimberRoutes(rom);
-        CHECK(routes.loaded && routes.bytesUsed() == routePoolSize());  // the original pool is full
+        const int originalPool = kRoutePoolEnd - kRoutePoolStart;
+        CHECK(routes.loaded && routes.bytesUsed() == originalPool);  // the original pool is full
+        CHECK(routePoolSize(rom) == (rom.expanded() ? 428 : originalPool) && routes.poolSize == routePoolSize(rom));
         CHECK(routes.sharedWith(0x05).size() == 2 && routes.sharedWith(0x0E).size() == 2);
         CHECK(routes.route(0x01).size() == 8 && routes.route(0x01)[0] == (RouteEntry{1, 0x33 * 4 % 128}));
         // Writing packs back byte for byte.
@@ -206,10 +208,10 @@ int main(int argc, char** argv) {
         edited.route(0x05)[0].value = 0x20;
         CHECK(edited.route(0x07)[0].value == 0x20);
         edited.route(0x00).resize(4);
-        CHECK(edited.bytesUsed() == routePoolSize() - 14);
+        CHECK(edited.bytesUsed() == originalPool - 14);
         CHECK(writeClimberRoutes(w, edited, &e2) && readClimberRoutes(w) == edited);
         ClimberRoutes tooBig = routes;
-        tooBig.route(0x00).push_back({0, 8});
+        while (tooBig.bytesUsed() <= routePoolSize(rom)) tooBig.route(0x00).push_back({0, 8});
         Rom untouched = rom;
         CHECK(!writeClimberRoutes(untouched, tooBig, &e2) && untouched.bytes() == rom.bytes());
 
@@ -257,7 +259,7 @@ int main(int argc, char** argv) {
         CHECK(g.render(0x11, wprg).hiddenObjects == (1u << doc.bank().room(0x11).sprites.size()) - 1);
         CHECK(g.render(0x0C, wprg).hiddenObjects == 0 && g.render(0xE0, wprg).hiddenObjects == 0);
         TriggerTables tooMany = t;
-        tooMany.objects.push_back({0x11, 0xD1, 0, 1});
+        while (static_cast<int>(tooMany.objects.size()) <= objectRuleCapacity(rom)) tooMany.objects.push_back({0x11, 0xD1, 0, 1});
         Rom untouched = rom;
         CHECK(!writeTriggerTables(untouched, tooMany, &err) && untouched.bytes() == rom.bytes());
 

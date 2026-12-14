@@ -292,12 +292,17 @@ the exit/object rules, staff piece checks, climber routes, teleporter table and 
 credit checkpoints are kept (those update when a credit is placed).
 
 File > Expand ROM to 256 KB makes the ROM the expanded size: 8 PRG banks instead of 4, still mapper 7 (the 256 KB size
-is AOROM). Banks 0-3 do not change; banks 4-7 are free space with the `$FE00-$FFF9` code and the vectors every bank
-needs, the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`, `soltool expand`). The game plays
-exactly as before. It asks first and is one-way: undo does not reverse it and the editor never makes a ROM 128 KB again.
-Save then asks for a file name, so the 128 KB file can be kept; with a disassembly folder open, Save to disassembly turns
-`EXPANDED_ROM` on. The status bar says "256 KB ROM". Moving tables into the new banks comes in later versions
-(`../_misc/documentation/expanded rom.txt`).
+is AOROM). The key/detonator exit and object rules, the staff piece checks, the teleporter table, the gameplay demos and
+the climber routes move to bank 4 with the code that reads them, and get much more room: 63 exit and 63 object rules
+(11 and 9 before), 31 teleporter pairs (3), 2048 bytes of demo input (210) and 428 bytes of routes (120). Banks 5-7 are
+free space. The result is the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`,
+`soltool expand`), and the game plays exactly as before, except that room changes take slightly longer (about 1900 CPU
+cycles per room load, sometimes a frame; most noticeable with teleporters), so input movies recorded on the 128 KB ROM
+can desync. It asks first and is one-way: undo does not reverse it and the
+editor never makes a ROM 128 KB again. Save then asks for a file name, so the 128 KB file can be kept; with a disassembly
+folder open, Save to disassembly turns `EXPANDED_ROM` on and writes the tables into `bank_04.asm` (region
+`bank4_tables`). A 256 KB ROM saved by an editor from before the tables moved gets them moved when it is opened (save to
+keep it). The status bar says "256 KB ROM". Details: `../_misc/documentation/expanded rom.txt`.
 
 World map (View > World map, M): the rooms connected to the current one through side exits, laid out like the in-game
 minimap and centred on the current room. The small map is resized by dragging its bottom-right corner. Click a room to open it, right-click for its hole/ceiling/teleporter destination (the T and arrow buttons do the same for the opened room), hold
@@ -343,6 +348,8 @@ soltool expand    <rom> <out.nes>     make a 128 KB ROM 256 KB (see File > Expan
 `expanded_rom` (ctest) checks the expansion against the disassembly's 256 KB build, runs both sizes side by side in the
 emulator, and opens, saves, re-bases and exports an expanded document. `roundtrip_identical`, `document_edit_save`,
 `objects`, `teleporters_match_game` and `demos_match_game` also run on the test ROM expanded to 256 KB (`*_256k`).
+`expanded_rom` also plays the original and the expanded ROM side by side (the same game state on every main-loop tick)
+and runs rules, teleporter pairs and demo input beyond the original tables' sizes in the game.
 
 `asm_export_assembles` (ctest) exports into a copy of the disassembly (`SOLSTICE_DISASM`, default `..`) and assembles
 it: the original ROM, an edited room bank with moved rooms, in-place edits, game fixes on/off, and refused edits. It is

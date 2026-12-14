@@ -28,7 +28,14 @@ u8 toPad(u8 b) {
         if (b & (1 << i)) r = static_cast<u8>(r | (0x80 >> i));
     return r;
 }
-std::size_t prgIndex(u16 addr) { return addr - 0x8000u; }  // bank 0
+std::size_t prgIndex(int bank, u16 addr) { return static_cast<std::size_t>(bank) * 0x8000u + (addr - 0x8000u); }
+// Where the demo tables are in a PRG image (bank 0, or bank 4 in the expanded ROM; core/demos.hpp).
+DemoSites sitesOf(const std::vector<u8>& prg) {
+    Rom rom;
+    rom.bytes().assign(Rom::kHeaderSize, 0);
+    rom.bytes().insert(rom.bytes().end(), prg.begin(), prg.end());
+    return demoSites(rom);
+}
 // Shadax and the room's objects as the game has them now.
 DemoEvent snap(DemoEvent::Kind kind, const std::array<u8, 0x800>& ram) {
     DemoEvent e;
@@ -75,12 +82,13 @@ std::vector<u8> DemoRunner::patched(const std::vector<u8>& prg, int slot, int ro
     std::vector<u8> p = prg;
     if (slot < 1 || slot > kDemoCount || p.size() < 0x8000) return p;
     const auto k = static_cast<u16>(slot - 1);
-    p[prgIndex(static_cast<u16>(kDemoRooms + k))] = static_cast<u8>(room);
-    p[prgIndex(static_cast<u16>(kDemoExits + k))] = static_cast<u8>(exit);
-    if (!input.empty() && input.size() <= static_cast<std::size_t>(demoPoolSize())) {
-        for (std::size_t i = 0; i < input.size(); ++i) p[prgIndex(kDemoPoolStart) + i] = input[i];
-        p[prgIndex(static_cast<u16>(kDemoPtrLo + k))] = kDemoPoolStart & 0xFF;
-        p[prgIndex(static_cast<u16>(kDemoPtrHi + k))] = kDemoPoolStart >> 8;
+    const DemoSites s = sitesOf(p);
+    p[prgIndex(s.bank, static_cast<u16>(s.rooms + k))] = static_cast<u8>(room);
+    p[prgIndex(s.bank, static_cast<u16>(s.exits + k))] = static_cast<u8>(exit);
+    if (!input.empty() && input.size() <= static_cast<std::size_t>(s.poolEnd - s.pool)) {
+        for (std::size_t i = 0; i < input.size(); ++i) p[prgIndex(s.bank, s.pool) + i] = input[i];
+        p[prgIndex(s.bank, static_cast<u16>(s.ptrLo + k))] = s.pool & 0xFF;
+        p[prgIndex(s.bank, static_cast<u16>(s.ptrHi + k))] = s.pool >> 8;
     }
     return p;
 }
@@ -175,7 +183,8 @@ DemoRunner::Run DemoRunner::play(const std::vector<u8>& prg, int slot, int room,
     }
     Nes nes = snapshot_;
     std::vector<u8> p = prg;
-    const bool extra = room >= 0 && input.size() > static_cast<std::size_t>(demoPoolSize());
+    const DemoSites s = sitesOf(prg);
+    const bool extra = room >= 0 && input.size() > static_cast<std::size_t>(s.poolEnd - s.pool);
     if (room >= 0) p = patched(prg, slot, room, exit, extra ? std::vector<u8>{} : input);
     if (p.size() != nes.prg().size()) {
         Run out;
@@ -183,8 +192,8 @@ DemoRunner::Run DemoRunner::play(const std::vector<u8>& prg, int slot, int room,
         return out;
     }
     if (extra) {
-        p[prgIndex(static_cast<u16>(kDemoPtrLo + slot - 1))] = kExtraInput & 0xFF;
-        p[prgIndex(static_cast<u16>(kDemoPtrHi + slot - 1))] = kExtraInput >> 8;
+        p[prgIndex(s.bank, static_cast<u16>(s.ptrLo + slot - 1))] = kExtraInput & 0xFF;
+        p[prgIndex(s.bank, static_cast<u16>(s.ptrHi + slot - 1))] = kExtraInput >> 8;
         nes.setExtraRom(input);
     }
     nes.prg() = p;

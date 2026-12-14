@@ -6,6 +6,7 @@
 #include <set>
 #include <tuple>
 
+#include "core/expand.hpp"
 #include "core/room.hpp"
 
 namespace sol {
@@ -205,22 +206,37 @@ void followClimberTerrain(RouteSimulation& sim, const Room& room, int startZ) {
     }
 }
 
+RouteSites routeSites(const Rom& rom) {
+    if (tablesInBank4(rom)) {
+        const int b = kTablesBank;
+        return {b, addrOf(b, kBank4RoutePtrLo), addrOf(b, kBank4RoutePtrHi), addrOf(b, kBank4RoutePool), endOf(b, kBank4RoutePoolEnd)};
+    }
+    return {Rom::kRoomBank, kRoutePtrLo, kRoutePtrHi, kRoutePoolStart, kRoutePoolEnd};
+}
+
+int routePoolSize(const Rom& rom) {
+    const RouteSites s = routeSites(rom);
+    return s.poolEnd - s.pool;
+}
+
 ClimberRoutes readClimberRoutes(const Rom& rom) {
-    const int b = Rom::kRoomBank;
+    const RouteSites s = routeSites(rom);
+    const int b = s.bank;
     ClimberRoutes out;
     // The climber code ($E5F5/$E5FA, LDA tbl_E648_climber_route_lo/hi,Y) must use the tables where they are
     // expected, and every route must lie in the pool; otherwise (code moved, a hack opened without its
-    // disassembly) the routes are left alone.
+    // disassembly) the routes are left alone. (In the expanded ROM the code is the expanded ROM's, which
+    // tablesInBank4() checks.)
     auto op = [&](u16 originalPc, u16 table) {
         const u16 pc = addrOfVerified(b, originalPc);
         return rom.read(b, pc) == 0xB9 && rom.read16(b, static_cast<u16>(pc + 1)) == table;
     };
-    if (!op(0xE5F5, kRoutePtrLo) || !op(0xE5FA, kRoutePtrHi)) return ClimberRoutes{};
-    const u16 poolStart = kRoutePoolStart, poolEnd = kRoutePoolEnd;
+    if (b != kTablesBank && (!op(0xE5F5, kRoutePtrLo) || !op(0xE5FA, kRoutePtrHi))) return ClimberRoutes{};
+    const u16 poolStart = s.pool, poolEnd = s.poolEnd;
     std::map<u16, int> bodyAt;
     for (int r = 0; r < kRouteCount; ++r) {
-        const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(kRoutePtrLo + r)) |
-                                          (rom.read(b, static_cast<u16>(kRoutePtrHi + r)) << 8));
+        const u16 addr = static_cast<u16>(rom.read(b, static_cast<u16>(s.ptrLo + r)) |
+                                          (rom.read(b, static_cast<u16>(s.ptrHi + r)) << 8));
         if (addr < poolStart || addr >= poolEnd) return ClimberRoutes{};
         auto it = bodyAt.find(addr);
         if (it == bodyAt.end()) {
@@ -236,6 +252,7 @@ ClimberRoutes readClimberRoutes(const Rom& rom) {
         }
         out.routeToBody[static_cast<std::size_t>(r)] = it->second;
     }
+    out.poolSize = routePoolSize(rom);
     out.loaded = true;
     return out;
 }
@@ -243,16 +260,17 @@ ClimberRoutes readClimberRoutes(const Rom& rom) {
 bool writeClimberRoutes(Rom& rom, const ClimberRoutes& routes, std::string* error) {
     if (!routes.loaded) return true;
     const int need = routes.bytesUsed();
-    if (need > routePoolSize()) {
+    if (need > routePoolSize(rom)) {
         if (error)
             *error = "climber routes need " + std::to_string(need) + " bytes but only " +
-                     std::to_string(routePoolSize()) + " are available";
+                     std::to_string(routePoolSize(rom)) + " are available";
         return false;
     }
     // Bodies in order of first use, so the original data packs back byte for byte.
-    const int b = Rom::kRoomBank;
+    const RouteSites s = routeSites(rom);
+    const int b = s.bank;
     std::vector<int> addrOf(routes.bodies.size(), -1);
-    u16 cursor = kRoutePoolStart;
+    u16 cursor = s.pool;
     for (int r = 0; r < kRouteCount; ++r) {
         const int body = routes.routeToBody[static_cast<std::size_t>(r)];
         if (addrOf[static_cast<std::size_t>(body)] < 0) {
@@ -261,10 +279,10 @@ bool writeClimberRoutes(Rom& rom, const ClimberRoutes& routes, std::string* erro
             rom.write(b, cursor++, 0xFF);
         }
         const u16 a = static_cast<u16>(addrOf[static_cast<std::size_t>(body)]);
-        rom.write(b, static_cast<u16>(kRoutePtrLo + r), static_cast<u8>(a & 0xFF));
-        rom.write(b, static_cast<u16>(kRoutePtrHi + r), static_cast<u8>(a >> 8));
+        rom.write(b, static_cast<u16>(s.ptrLo + r), static_cast<u8>(a & 0xFF));
+        rom.write(b, static_cast<u16>(s.ptrHi + r), static_cast<u8>(a >> 8));
     }
-    while (cursor < kRoutePoolEnd) rom.write(b, cursor++, 0xFF);
+    while (cursor < s.poolEnd) rom.write(b, cursor++, 0xFF);
     return true;
 }
 

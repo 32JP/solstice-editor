@@ -1,5 +1,7 @@
 #include "render/room_renderer.hpp"
 
+#include "core/triggers.hpp"
+
 #include <algorithm>
 
 namespace sol {
@@ -74,30 +76,34 @@ void RoomRenderer::checkManualTile(Nes& nes, RoomRender& out) {
     }
 }
 
+namespace {
+// The key/detonator tables of a PRG image (bank 0, or bank 4 in the expanded ROM; core/triggers.hpp).
+TriggerTables triggersOf(const std::vector<std::uint8_t>& prg) {
+    Rom rom;
+    rom.bytes().assign(Rom::kHeaderSize, 0);
+    rom.bytes().insert(rom.bytes().end(), prg.begin(), prg.end());
+    return readTriggerTables(rom);
+}
+}  // namespace
+
 bool RoomRenderer::roomMayHideObjects(const std::vector<std::uint8_t>& prg, int roomId) {
     if (prg.size() < 0x8000) return false;
-    auto rd = [&](unsigned a) { return prg[(a - 0x8000u) & 0x7FFFu]; };  // bank 0
-    if (rd(addrOfVerified(0, 0x9D6F)) != 0xAD) return false;                                // routine moved/patched: unknown
-    if (rd(addrOf(0, 0x9D81)) == roomId) return true;                               // CMP #$E0 (staff pieces room)
-    const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);              // LDA #< / LDA #> tbl_9DD3_object_rules
-    for (unsigned a = table; a >= 0x8000 && a + 3 <= 0xFFFF; a += 4) {  // the game has no entry limit ($FF ends it)
-        if (rd(a) == 0xFF) break;
-        if (rd(a) == roomId) return true;
-    }
+    const TriggerTables t = triggersOf(prg);
+    if (!t.loaded) return false;  // routine moved/patched: unknown
+    if (t.staff5Room == roomId) return true;  // the 5 staff pieces room
+    for (const auto& r : t.objects)  // the game has no entry limit ($FF ends it)
+        if (r.room == roomId) return true;
     return false;
 }
 
 unsigned RoomRenderer::conditionalObjectSlots(const std::vector<std::uint8_t>& prg, int roomId) {
     if (prg.size() < 0x8000) return 0;
-    auto rd = [&](unsigned a) { return prg[(a - 0x8000u) & 0x7FFFu]; };  // bank 0
-    if (rd(addrOfVerified(0, 0x9D6F)) != 0xAD) return 0;
-    if (rd(addrOf(0, 0x9D81)) == roomId) return 7;
-    const unsigned table = rd(addrOf(0, 0x9D75)) | (rd(addrOf(0, 0x9D79)) << 8);
+    const TriggerTables t = triggersOf(prg);
+    if (!t.loaded) return 0;
+    if (t.staff5Room == roomId) return 7;
     unsigned m = 0;
-    for (unsigned a = table; a >= 0x8000 && a + 3 <= 0xFFFF; a += 4) {  // the game has no entry limit ($FF ends it)
-        if (rd(a) == 0xFF) break;
-        if (rd(a) == roomId) m |= rd(a + 3) & 7u;
-    }
+    for (const auto& r : t.objects)
+        if (r.room == roomId) m |= r.mask & 7u;
     return m;
 }
 

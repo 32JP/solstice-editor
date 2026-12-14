@@ -34,8 +34,9 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
     using L = LintIssue::Level;
     std::vector<LintIssue> out;
     const Room& r = bank.room(roomId);
-    if (const int n = static_cast<int>(teleporterRooms(bank).size()); teleporterCount(r) && n > kMaxTeleporterRooms)
-        out.push_back({L::Warning, fmt("%d rooms have a teleporter, but the table can link only %d.", n, kMaxTeleporterRooms)});
+    const int teleporterRoomsMax = static_cast<int>(bank.teleporters.capacity);
+    if (const int n = static_cast<int>(teleporterRooms(bank).size()); teleporterCount(r) && n > teleporterRoomsMax)
+        out.push_back({L::Warning, fmt("%d rooms have a teleporter, but the table can link only %d.", n, teleporterRoomsMax)});
 
     if (r.size >= kRoomSizeCount) out.push_back({L::Error, fmt("Room size $%02X is outside the size table.", r.size)});
     const RoomDims d = roomDims(r.size);

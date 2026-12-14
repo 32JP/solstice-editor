@@ -17,7 +17,9 @@
 // pointer's high byte when Y wraps (INC ram_0023_temp at $9D37 / $9DCD), so a table may be longer than 256 bytes;
 // they stop only at the $FF end mark. Each table is followed by code, so the space is what lies between the
 // table and that code: 11 exit and 9 object entries in the original game, more in a disassembly whose table was
-// made longer (the code after it moved; core/layout.hpp follows it). exitRuleCapacity() / objectRuleCapacity().
+// made longer (the code after it moved; core/layout.hpp follows it), 63 each in the expanded ROM, where the tables,
+// the staff piece checks (as data: tbl_8400_staff_checks) and the code are in bank 4 (core/expand.hpp).
+// exitRuleCapacity() / objectRuleCapacity(), triggerSites().
 #include <string>
 #include <vector>
 
@@ -34,9 +36,16 @@ constexpr RomAddr kExitTriggerTableEnd{0, 0x9D6F};    // sub_9D6F_hide_objects f
 constexpr RomAddr kObjectTriggerTableEnd{0, 0x9DF8};  // sub_9DF8_update_objects follows the object table
 constexpr int kOriginalExitTriggerCapacity = 11;
 constexpr int kOriginalObjectTriggerCapacity = 9;
-// Entries that fit in the ROM being edited (the $FF end mark needs one byte of the space).
-int exitRuleCapacity();
-int objectRuleCapacity();
+// Where the tables and the staff piece checks are in `rom` (bank 0, or bank 4 in the expanded ROM).
+struct TriggerSites {
+    int bank = 0;
+    u16 exits = 0, exitsEnd = 0, objects = 0, objectsEnd = 0;
+    u16 staff5Room = 0, staff6Room = 0, staff6Exit = 0;
+};
+TriggerSites triggerSites(const Rom& rom);
+// Entries that fit in `rom` (the $FF end mark needs one byte of the space).
+int exitRuleCapacity(const Rom& rom);
+int objectRuleCapacity(const Rom& rom);
 constexpr RomAddr kStaff5RoomOperand{0, 0x9D81};
 constexpr RomAddr kStaff6RoomOperand{0, 0x9CEA};
 constexpr RomAddr kStaff6ExitOperand{0, 0x9CEF};
@@ -62,6 +71,9 @@ struct TriggerTables {
     u8 staff5Room = 0xE0;
     u8 staff6Room = 0xF3;
     u8 staff6Exit = kExitBitNW;
+    // Entries that fit in the ROM the tables were read from (exitRuleCapacity(), objectRuleCapacity()).
+    int exitCapacity = kOriginalExitTriggerCapacity;
+    int objectCapacity = kOriginalObjectTriggerCapacity;
     bool operator==(const TriggerTables& o) const {
         return loaded == o.loaded && exits == o.exits && objects == o.objects && staff5Room == o.staff5Room &&
                staff6Room == o.staff6Room && staff6Exit == o.staff6Exit;

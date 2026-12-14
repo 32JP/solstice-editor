@@ -5,7 +5,8 @@
 // rules, ...). A disassembly whose code was changed by hand can have moved them. Its labels are named after
 // their original address (tbl_9D42_exit_rules, loc_880A_start_room, _off001_BACE_01_demo_room_0A), so the assembler's
 // labels tell where each part of the original game went: an original address is moved by the same amount as
-// the nearest address-named label at or before it, in the same bank.
+// the nearest address-named label at or before it, in the same bank. Banks 4-7 of the expanded ROM work the same
+// way: their "original" addresses are those of the reference build (tbl_8200_exit_rules ...; core/expand.hpp).
 //
 // The map is one per process: the editor has one ROM open. Without one (a .nes file, the tests) every
 // address is where it was in the original game.

@@ -78,9 +78,13 @@ public:
     Rom buildBase() const;
 
     // The expanded 256 KB ROM (core/expand.hpp). Expanding is one-way and not undoable: the opened ROM gets banks
-    // 4-7; the room edits and their history are kept. Written when the ROM is saved (or exported).
+    // 4-7 and its tables move to bank 4; the room edits and their history are kept. Written when the ROM is saved
+    // (or exported).
     bool expanded() const { return base_.expanded(); }
     bool expandRom(std::string* error);
+    // The opened ROM was 256 KB with its tables still in banks 0 and 3 (the editor's first 256 KB ROMs): they were
+    // moved to bank 4 on opening (an unsaved change).
+    bool movedTablesOnOpen() const { return movedTablesOnOpen_; }
 
 private:
     static constexpr std::size_t kMaxUndo = 300;
@@ -96,6 +100,7 @@ private:
     PatchState baseSpecialTimingPatch_ = PatchState::NotApplied;
     bool specialTimingPatch_ = false;
     bool upgradedSpecialTimingPatch_ = false;
+    bool movedTablesOnOpen_ = false;
 };
 
 }  // namespace sol

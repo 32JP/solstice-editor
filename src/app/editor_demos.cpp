@@ -129,10 +129,11 @@ void EditorApp::drawDemosWindow() {
         return;
     }
     ImGui::TextWrapped("The title screen plays demos 6, 1, 2, 3, 4, 5 in turn (7 is never played). Each starts with Shadax entering "
-                       "a room by an exit; then commands give the game its buttons (bank 0 tbl_BAB2, input at $BACE).");
+                       "a room by an exit; then commands give the game its buttons (%s).",
+                       doc_.expanded() ? "bank 4 tbl_8510, input at $8530" : "bank 0 tbl_BAB2, input at $BACE");
     const int used = d.bytesUsed();
-    ImGui::TextColored(used > demoPoolSize() ? kErrorText : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "Input: %d / %d bytes for all demos.",
-                       used, demoPoolSize());
+    ImGui::TextColored(used > d.poolSize ? kErrorText : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "Input: %d / %d bytes for all demos.",
+                       used, d.poolSize);
 
     auto change = [&](auto edit) {
         doc_.beginChange();
@@ -194,7 +195,7 @@ void EditorApp::drawDemosWindow() {
                 ImGui::EndCombo();
             }
             if (ImGui::IsItemHovered() && !ImGui::IsPopupOpen("##input"))
-                ImGui::SetTooltip("A demo that repeats another needs no input bytes of its own (all demos share %d bytes).", demoPoolSize());
+                ImGui::SetTooltip("A demo that repeats another needs no input bytes of its own (all demos share %d bytes).", d.poolSize);
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -366,9 +367,9 @@ void EditorApp::drawDemoImportPopup() {
         setDemoInput(after, im.slot, im.input);
         after.room[static_cast<std::size_t>(im.slot - 1)] = static_cast<u8>(im.room);
         after.exit[static_cast<std::size_t>(im.slot - 1)] = static_cast<u8>(im.exit);
-        fits = after.bytesUsed() <= demoPoolSize();
+        fits = after.bytesUsed() <= after.poolSize;
         ImGui::Text("%d game ticks, %zu commands: %zu bytes. All demos then: %d / %d bytes.", im.ticks, im.input.size() / 2, im.input.size(),
-                    after.bytesUsed(), demoPoolSize());
+                    after.bytesUsed(), after.poolSize);
         if (im.bytesSaved)
             wrappedColored(ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled), "(%d bytes saved: held A/B cut down to the presses the game reacts to (a jump starting, B pressed), no walking into walls; "
                            "kept only where the demo still plays exactly the same.)", im.bytesSaved);
@@ -376,7 +377,7 @@ void EditorApp::drawDemoImportPopup() {
             wrappedColored(kErrorText,
                                "Too long by %d bytes. Make the movie shorter, or let other demos repeat one (Input column of the "
                                "Gameplay demos window): they then need no bytes.",
-                               after.bytesUsed() - demoPoolSize());
+                               after.bytesUsed() - after.poolSize);
         if (m.hasRam() && (im.start.x != m.x() || im.start.y != m.y() || im.start.z != m.z() || im.start.room != m.room()))
             wrappedColored(kWarnText,
                                "When the movie starts, the demo has Shadax in room $%02X at X $%02X Y $%02X Z $%02X; the savestate has him at "

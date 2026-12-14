@@ -12,6 +12,7 @@
 
 #include "core/asm_build.hpp"
 #include "core/climber_routes.hpp"
+#include "core/expand.hpp"
 #include "core/layout.hpp"
 #include "core/names.hpp"
 #include "core/objects.hpp"
@@ -242,21 +243,45 @@ struct LineLayout {
 std::vector<LineLayout> layoutLines(const AsmFile& f, int bank, const std::string& base, const Rom& ref,
                                     long* endOut = nullptr) {
     std::vector<LineLayout> out(f.lines.size());
+    // The expanded ROM's blocks ("fix_expanded_*": .if EXPANDED_ROM / call-stub / .else / original lines / .endif)
+    // are laid out line by line, the branch `ref` was built with (its size says which); the other branch takes no
+    // bytes. So their original lines (the staff piece CMP # operands) can still be edited in place.
+    const std::string expandedBlock = std::string(kBeginMarker) + "fix_expanded_";
+    std::vector<char> inactive(f.lines.size(), 0);
+    for (std::size_t i = 0; i < f.lines.size(); ++i) {
+        if (trim(f.lines[i]).rfind(expandedBlock, 0) != 0) continue;
+        int part = 0;  // 1: the .if branch, 2: the .else branch
+        for (std::size_t j = i + 1; j < f.lines.size() && trim(f.lines[j]).rfind(kEndMarker, 0) != 0; ++j) {
+            std::string d = trim(stripComment(f.lines[j]));
+            std::transform(d.begin(), d.end(), d.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+            if (d.rfind(".if", 0) == 0) part = 1;
+            else if (d == ".else") part = 2;
+            else if (d == ".endif") part = 0;
+            else if (part == (ref.expanded() ? 2 : 1)) inactive[j] = 1;
+        }
+    }
     long cur = -1;
     int segments = 0;
     for (std::size_t i = 0; i < f.lines.size(); ++i) {
         const std::string& line = f.lines[i];
         const std::string tl = trim(line);
-        // A game fix block: its size is in the begin marker.
-        if (tl.rfind(std::string(kBeginMarker) + "fix_", 0) == 0) {
+        if (inactive[i]) {  // size 0, no address
+            out[i] = {-1, 0};
+            continue;
+        }
+        // A game fix block: its size is in the begin marker, and both of its branches have that size. It starts
+        // where the lines before it end; the marker's offsets are only used when that is unknown (code before it
+        // may have moved since the marker was written).
+        if (tl.rfind(std::string(kBeginMarker) + "fix_", 0) == 0 && tl.rfind(expandedBlock, 0) != 0) {
             const std::size_t at = tl.find(" at ");
             unsigned long a = 0, b = 0;
             if (at != std::string::npos && std::sscanf(tl.c_str() + at, " at %lx-%lx", &a, &b) == 2) {
-                out[i] = {static_cast<long>(a), static_cast<int>(b - a)};
+                const long start = cur >= 0 ? cur : static_cast<long>(a);
+                out[i] = {start, static_cast<int>(b - a)};
                 std::size_t j = i + 1;
                 while (j < f.lines.size() && trim(f.lines[j]).rfind(kEndMarker, 0) != 0) ++j;
                 i = j;
-                cur = static_cast<long>(b);
+                cur = start + static_cast<long>(b - a);
                 continue;
             }
         }
@@ -660,18 +685,76 @@ bool genClimberRoutes(const GenContext& c, const AsmRegionInfo& r, const std::ve
     return true;
 }
 
+// The expanded ROM's tables in bank 4 (core/expand.hpp), one after another at fixed places: each table's bytes up
+// to its last byte that is not $FF, then .res for the rest. The labels are the ones bank 4's code uses.
+bool genBank4Tables(const GenContext& c, const AsmRegionInfo& r, const std::vector<OldLabel>&, std::vector<std::string>& out,
+                    std::string* error) {
+    struct Part {
+        u16 start, end;
+        const char* label;
+        int perLine;
+        const char* comment;
+    };
+    static const Part kParts[] = {
+        {kBank4ExitRules, kBank4ExitRulesEnd, "tbl_8200_exit_rules", 4, "room, item, state, exit bit; $FF ends the table"},
+        {kBank4ObjectRules, kBank4ObjectRulesEnd, "tbl_8300_object_rules", 4, "room, item, state, object slot bits; $FF ends the table"},
+        {kBank4StaffChecks, kBank4StaffChecksEnd, "tbl_8400_staff_checks", 3, "6 staff pieces: room, exit bit; 5 staff pieces: room ($FF = off)"},
+        {kBank4Teleporters, kBank4TeleportersEnd, "tbl_8410_teleporter_pairs", 4, "pairs of room, X, Y, Z; $FF ends the table"},
+        {kBank4DemoRooms, kBank4DemoExits, "tbl_8510_demo_starting_room", 7, "demos 1-7 (demo 7 is never played)"},
+        {kBank4DemoExits, kBank4DemoPtrLo, "tbl_8517_demo_entry_exit", 7, "1 SW, 2 SE, 4 NE, 8 NW"},
+        {kBank4DemoPtrLo, kBank4DemoPtrHi, "tbl_851E_demo_input_lo", 7, nullptr},
+        {kBank4DemoPtrHi, kBank4DemoPool, "tbl_8525_demo_input_hi", 7, nullptr},
+        {kBank4DemoPool, kBank4DemoPoolEnd, "tbl_8530_demo_input", 16, "button or $FE wait, then distance/time; $FF ends a demo"},
+        {kBank4RoutePtrLo, kBank4RoutePtrHi, "tbl_8D30_climber_route_lo", 9, "routes $00-$11"},
+        {kBank4RoutePtrHi, kBank4RoutePool, "tbl_8D42_climber_route_hi", 9, nullptr},
+        {kBank4RoutePool, kBank4RoutePoolEnd, "tbl_8D54_climber_route_data", 16, "bits 6-5 direction, 4-0 coordinate / 4; $FF ends a route"},
+    };
+    if (r.end - r.start != kBank4TablesEnd - kBank4TablesStart) {
+        if (error) *error = "bank 4's table space is not where the editor expects it";
+        return false;
+    }
+    out.push_back(";; Tables the editor writes (the next export replaces this text). Each has a fixed place and size: the code above");
+    out.push_back(";; uses them where they are, and the space after each table's end mark is free for more entries.");
+    for (const Part& p : kParts) {
+        const u16 from = static_cast<u16>(r.start + (p.start - kBank4TablesStart));
+        const int size = p.end - p.start;
+        int n = size;
+        while (n > 0 && c.rom.read(r.bank, static_cast<u16>(from + n - 1)) == 0xFF) --n;
+        out.push_back(std::string(p.label) + ":" + (p.comment ? std::string("   ; ") + p.comment : std::string()));
+        for (int i = 0; i < n; i += p.perLine) {
+            std::vector<u8> v;
+            for (int k = i; k < std::min(n, i + p.perLine); ++k) v.push_back(c.rom.read(r.bank, static_cast<u16>(from + k)));
+            std::string line = "    .byte ";
+            for (std::size_t k = 0; k < v.size(); ++k) line += (k ? ", " : "") + hx2(v[k]);
+            out.push_back(line);
+        }
+        if (size - n > 0) {
+            char buf[32];
+            std::snprintf(buf, sizeof buf, size - n < 256 ? "    .res $%02X, $FF" : "    .res $%04X, $FF", size - n);
+            out.push_back(buf);
+        }
+    }
+    return true;
+}
+
 struct RegionDef {
     AsmRegionInfo info;
     Generator gen;
 };
 
-std::vector<RegionDef> regionDefs() {
+// `rom`'s regions: bank 4's tables too when it is the expanded ROM (its bank 3 routes stay a region: the copy
+// nothing reads, written as it is).
+std::vector<RegionDef> regionDefs(const Rom* rom = nullptr) {
     using L = RoomBankLayout;
-    return {
+    std::vector<RegionDef> out = {
         {{"room_pointers", "bank_FF.asm", 3, L::kPtrLo, static_cast<u16>(L::kPtrHi + L::kRoomCount)}, genRoomPointers},
         {{"room_data", "bank_FF.asm", 3, L::kRegionStart, L::kRegionEnd}, genRoomData},
         {{"climber_routes", "bank_FF.asm", 3, kRoutePtrLo, kRoutePoolEnd}, genClimberRoutes},
     };
+    if (rom && tablesInBank4(*rom))
+        out.push_back({{"bank4_tables", "bank_04.asm", kTablesBank, addrOf(kTablesBank, kBank4TablesStart), endOf(kTablesBank, kBank4TablesEnd)},
+                       genBank4Tables});
+    return out;
 }
 
 // "_misc/documentation/room data notes.txt": "XX: text" lines, ';' comments.
@@ -937,6 +1020,8 @@ int bankOfFile(const std::string& name) {
     if (name == "bank_01.asm") return 1;
     if (name == "bank_02.asm") return 2;
     if (name == "bank_FF.asm") return 3;
+    if (name.size() == 11 && name.compare(0, 6, "bank_0") == 0 && name[6] >= '4' && name[6] <= '7' && name.compare(7, 4, ".asm") == 0)
+        return name[6] - '0';  // banks 4-7 of the expanded ROM
     return -1;
 }
 
@@ -1072,7 +1157,9 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
 
     std::map<std::string, AsmFile> files;
     std::map<std::string, std::string> originalText;
-    for (const auto& name : asmBankFiles()) {
+    std::vector<std::string> bankFiles = asmBankFiles();
+    if (rom.expanded()) bankFiles.push_back("bank_04.asm");  // the expanded ROM's tables
+    for (const auto& name : bankFiles) {
         AsmFile f;
         if (!loadAsm(base + name, f, error)) return false;
         originalText[name] = joinAsm(f);
@@ -1081,7 +1168,7 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
 
     // 1. Regions the editor owns are generated from the ROM.
     std::vector<std::pair<long, long>> covered;  // file offsets [from, to)
-    for (const auto& def : regionDefs()) {
+    for (const auto& def : regionDefs(&rom)) {
         const AsmRegionInfo& r = def.info;
         AsmFile& f = files[r.file];
         auto fail = [&](const std::string& w) {

@@ -19,7 +19,14 @@ constexpr RomAddr kDemoPtrLo{0, 0xBAC0};
 constexpr RomAddr kDemoPtrHi{0, 0xBAC7};
 constexpr RomAddr kDemoPoolStart{0, 0xBACE};
 constexpr RomEnd kDemoPoolEnd{0, 0xBBA0};  // exclusive; code follows
-inline int demoPoolSize() { return kDemoPoolEnd - kDemoPoolStart; }
+// Where the tables are in `rom`: bank 0 as above, or bank 4 in the expanded ROM (core/expand.hpp: 2 KB of input).
+struct DemoSites {
+    int bank = 0;
+    u16 rooms = 0, exits = 0, ptrLo = 0, ptrHi = 0, pool = 0, poolEnd = 0;
+};
+DemoSites demoSites(const Rom& rom);
+// Bytes of input all demos share in `rom`.
+int demoPoolSize(const Rom& rom);
 
 struct Demos {
     bool loaded = false;  // false: unknown code, leave the ROM's demos alone
@@ -27,6 +34,7 @@ struct Demos {
     std::array<u8, kDemoCount> exit{};          // 1 SW, 2 SE, 4 NE, 8 NW
     std::array<int, kDemoCount> inputOf{};      // demo -> index into inputs
     std::vector<std::vector<u8>> inputs;        // raw bytes including the final $FF
+    int poolSize = 0xBBA0 - 0xBACE;             // input bytes the ROM it was read from has (demoPoolSize())
     int bytesUsed() const;
     bool operator==(const Demos& o) const {
         return loaded == o.loaded && room == o.room && exit == o.exit && inputOf == o.inputOf && inputs == o.inputs;

@@ -21,7 +21,7 @@ bool isHex4(const std::string& s, std::size_t at) {
 
 // Per bank: (original address, address now), sorted by the original address, from $8000 (the bank's start)
 // to $FE00 (bank___FE00_FFF9.asm), which never move.
-std::array<std::vector<std::pair<u16, u16>>, 4> g_map;
+std::array<std::vector<std::pair<u16, u16>>, Rom::kExpandedBankCount> g_map;  // banks 4-7: the expanded ROM's
 bool g_moved = false;
 std::set<std::pair<int, u16>> g_uncertain;
 
@@ -48,7 +48,7 @@ void setLayout(const std::vector<AsmLabel>& labels) {
     g_uncertain.clear();
     for (const auto& l : labels) {
         const long a = addressInName(l.name);
-        if (a < 0x8000 || a >= 0xFE00 || l.bank < 0 || l.bank > 3) continue;
+        if (a < 0x8000 || a >= 0xFE00 || l.bank < 0 || l.bank >= Rom::kExpandedBankCount) continue;
         // Generated game-fix labels ("bra_8942_fix") name the original code's address but are elsewhere.
         if (l.name.size() > 4 && l.name.compare(l.name.size() - 4, 4, "_fix") == 0) continue;
         g_map[static_cast<std::size_t>(l.bank)].emplace_back(static_cast<u16>(a), l.value);
@@ -71,7 +71,7 @@ bool layoutMoved() { return g_moved; }
 namespace {
 u16 lookUp(int bank, u16 original, bool record) {
     // $FE00-$FFFF (bank___FE00_FFF9.asm, the vectors) is placed at a fixed address in every bank.
-    if (!g_moved || bank < 0 || bank > 3 || original >= 0xFE00 || original < 0x8000) return original;
+    if (!g_moved || bank < 0 || bank >= Rom::kExpandedBankCount || original >= 0xFE00 || original < 0x8000) return original;
     const auto& m = g_map[static_cast<std::size_t>(bank)];
     auto it = std::upper_bound(m.begin(), m.end(), std::make_pair(original, u16{0xFFFF}));
     if (it == m.begin()) return original;
@@ -88,7 +88,7 @@ u16 addrOf(int bank, u16 original) { return lookUp(bank, original, true); }
 u16 addrOfVerified(int bank, u16 original) { return lookUp(bank, original, false); }
 
 u16 originalOf(int bank, u16 now) {
-    if (!g_moved || bank < 0 || bank > 3 || now >= 0xFE00 || now < 0x8000) return now;
+    if (!g_moved || bank < 0 || bank >= Rom::kExpandedBankCount || now >= 0xFE00 || now < 0x8000) return now;
     const auto& m = g_map[static_cast<std::size_t>(bank)];
     const std::pair<u16, u16>* best = nullptr;
     for (const auto& e : m)

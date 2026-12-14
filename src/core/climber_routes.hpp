@@ -27,7 +27,14 @@ constexpr RomAddr kRoutePtrLo{3, 0xE648};
 constexpr RomAddr kRoutePtrHi{3, 0xE65A};
 constexpr RomAddr kRoutePoolStart{3, 0xE66C};
 constexpr RomEnd kRoutePoolEnd{3, 0xE6E4};  // exclusive; CHR data follows
-inline int routePoolSize() { return kRoutePoolEnd - kRoutePoolStart; }  // 120 bytes
+// Where the tables are in `rom`: bank 3 as above (120 bytes of route data), or bank 4 in the expanded ROM
+// (core/expand.hpp: 428 bytes).
+struct RouteSites {
+    int bank = 3;
+    u16 ptrLo = 0, ptrHi = 0, pool = 0, poolEnd = 0;
+};
+RouteSites routeSites(const Rom& rom);
+int routePoolSize(const Rom& rom);
 constexpr int kRouteMaxCoordinate = 0x1F * 4;                     // 124
 
 struct RouteEntry {
@@ -43,6 +50,7 @@ struct ClimberRoutes {
     bool loaded = false;                        // false: leave the ROM's routes alone when writing
     std::array<int, kRouteCount> routeToBody{};  // route number -> index into bodies
     std::vector<std::vector<RouteEntry>> bodies;
+    int poolSize = 0xE6E4 - 0xE66C;              // route bytes the ROM it was read from has (routePoolSize())
 
     std::vector<RouteEntry>& route(int r) { return bodies[static_cast<std::size_t>(routeToBody[static_cast<std::size_t>(r)])]; }
     const std::vector<RouteEntry>& route(int r) const {
