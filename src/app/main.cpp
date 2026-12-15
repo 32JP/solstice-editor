@@ -57,6 +57,7 @@ int main(int argc, char** argv) {
     std::vector<Event> script;
     int mouseX = -1, mouseY = -1, press = -1, mapZoom = -1;
     int width = 1500, height = 900, tab = -1, resize = -1;
+    std::string exportSwitchDir;
     bool selectAll = false, clearPopup = false, clear = false, expandPopup = false, expand = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
@@ -87,6 +88,7 @@ int main(int argc, char** argv) {
         else if (a == "--mouse" && i + 2 < argc) mouseX = std::atoi(argv[i + 1]), mouseY = std::atoi(argv[i + 2]), i += 2;
         else if (a == "--press" && i + 1 < argc) press = std::atoi(argv[++i]);  // with --mouse: 0 left, 1 right, 2 middle (drags)
         else if (a == "--clear-popup") clearPopup = true;
+        else if (a == "--export-switch-popup" && i + 1 < argc) exportSwitchDir = argv[++i];  // after Export to disassembly
         else if (a == "--expand-popup") expandPopup = true;  // File > Expand ROM to 256 KB's question
         else if (a == "--expand") expand = true;             // expand the ROM without asking
         else if (a == "--clear") clear = true;
@@ -159,6 +161,7 @@ int main(int argc, char** argv) {
             if (clearPopup) app.requestClearPopup();
             if (expand) app.expandRom();
             if (expandPopup) app.requestExpandPopup();
+            if (!exportSwitchDir.empty()) app.requestExportSwitchPopup(exportSwitchDir);
             if (resize >= 0) app.requestResizeTo(resize);
             if (indicators) app.setIndicators(true);
             if (mapImageWindow) app.openMapImageWindow();

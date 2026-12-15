@@ -127,6 +127,18 @@ private:
     bool openClearPopup_ = false;
     void drawExpandPopup();
     bool openExpandPopup_ = false;
+    // After File > Export to disassembly into another folder: keep what is open, or open the exported one.
+    void drawExportSwitchPopup();
+    std::string exportedDir_;
+    bool openExportSwitchPopup_ = false;
+
+public:
+    void requestExportSwitchPopup(const std::string& dir) {  // --export-switch-popup (screenshots)
+        exportedDir_ = dir;
+        openExportSwitchPopup_ = true;
+    }
+
+private:
     std::string expandBlockedWhy_;  // non-empty: the open disassembly cannot build a 256 KB ROM (File menu)
     double clearPopupTime_ = 0;  // when it opened: Yes unlocks 3 seconds later
     void commitWork();

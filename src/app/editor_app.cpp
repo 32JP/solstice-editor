@@ -196,7 +196,49 @@ bool EditorApp::exportAsmTo(const std::string& dir) {
         for (const auto& f : res.changedFiles) files += (files.empty() ? "" : ", ") + f;
         setStatus("Exported to " + dir + " (" + files + "); assemble.bat now builds this ROM.");
     }
+    // Into another folder than the open one: Save would still write to the open one, so ask which to keep.
+    std::error_code ec;
+    const std::string open = projectDir_.empty() ? doc_.path() : projectDir_;
+    if (!std::filesystem::equivalent(std::filesystem::u8path(dir), std::filesystem::u8path(open), ec)) {
+        exportedDir_ = dir;
+        openExportSwitchPopup_ = true;
+    }
     return true;
+}
+
+void EditorApp::drawExportSwitchPopup() {
+    const char* const title = "Switch to the exported disassembly?";
+    if (openExportSwitchPopup_) {
+        ImGui::OpenPopup(title);
+        openExportSwitchPopup_ = false;
+    }
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    const bool project = !projectDir_.empty();
+    const std::string open = project ? projectDir_ : (savePath_.empty() ? doc_.path() : savePath_);
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34);
+    ImGui::TextUnformatted(("Your edits are now in " + exportedDir_ + ".").c_str());
+    ImGui::Spacing();
+    ImGui::TextUnformatted(("The editor still has " + std::string(project ? "the disassembly in " : "") + open +
+                            " open: Save (Ctrl+S) writes there.")
+                               .c_str());
+    ImGui::Spacing();
+    ui::textWrappedDisabled("Opening the exported disassembly starts the undo history over; what is open now keeps its "
+                            "own unsaved edits unsaved.");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const bool sw = ImGui::Button("Open the exported disassembly");
+    ImGui::SameLine();
+    const bool keep = ImGui::Button(project ? "Keep this disassembly open" : "Keep this ROM open") ||
+                      ImGui::IsKeyPressed(ImGuiKey_Escape);
+    if (sw || keep) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+    if (sw) {
+        const std::string dir = exportedDir_;
+        if (openProject(dir)) {
+            asmDir_ = dir;
+            saveSettings();
+        }
+    }
 }
 
 void EditorApp::goBack() {
@@ -607,6 +649,7 @@ void EditorApp::frame() {
         drawExpandPopup();
     }
     drawPathPopup();
+    if (loaded_) drawExportSwitchPopup();
     drawQuitPopup();
     drawProjectPopup();
     drawDuplicatePopup();

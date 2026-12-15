@@ -202,8 +202,12 @@ void EditorApp::runInEmulator() {
         SDL_free(p);
     }
     fs::create_directories(u8path(folder), ec);
-    const std::string& src = savePath_.empty() ? doc_.path() : savePath_;
-    const std::string rom = u8string(u8path(folder) / u8path(src).filename());
+    // A disassembly's document path is its folder: use the name assemble.bat builds instead.
+    fs::path name;
+    if (!savePath_.empty()) name = u8path(savePath_).filename();
+    else if (projectDir_.empty() && !fs::is_directory(u8path(doc_.path()), ec)) name = u8path(doc_.path()).filename();
+    if (name.empty()) name = doc_.expanded() ? "_solstice_256k.nes" : "_solstice.nes";
+    const std::string rom = u8string(u8path(folder) / name);
     std::string err, notice;
     if (!doc_.rebuild(&err, &notice) || !doc_.builtRom().save(rom, &err)) {
         setStatus("Cannot write the ROM for the emulator: " + err, true);

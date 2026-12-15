@@ -195,7 +195,7 @@ Starting the editor without a ROM argument reopens the ROM used last time; the f
 Open ROM and the .fm2 import list the matching files found in the editor's folder and next to the open ROM (with
 subfolders; double-click opens one). The Room tab's palette has "Copy from a room...", "Presets" (built-in ones and your
 own; right-click one of yours to delete it) and "Save current room's palette as...". Emulator > Run in emulator (F5)
-writes the ROM with the current edits, saved or not, to the settings folder (`run/`, under the ROM's own file name) and
+writes the ROM with the current edits, saved or not, to the settings folder (`run/`, under the ROM's own file name; `_solstice.nes` or `_solstice_256k.nes` for a disassembly folder) and
 starts the emulator chosen with Emulator > Choose emulator... on it. Settings, presets and the last ROM are kept in the
 user's SDL preferences folder (`%APPDATA%/Solstice/Solstice Editor/settings.json` on Windows).
 
@@ -234,7 +234,8 @@ on Windows; on PATH elsewhere) and takes a few seconds. It is also `soltool expo
 5. The result is assembled and must equal the ROM; only then are files written (only those whose text changed).
 Changed instructions other than the known fixes, bytes inside `.incbin` data and an iNES header that differs are
 refused with the address. A 256 KB ROM turns the disassembly's `EXPANDED_ROM` switch (`bank_val.inc`) on; a 128 KB ROM
-is refused by a disassembly that is already 256 KB.
+is refused by a disassembly that is already 256 KB. After exporting into a folder other than the one open, the editor
+asks whether to open the exported disassembly or keep what is open (Save would still write there).
 
 File > Open disassembly folder works on the disassembly directly (`soledit <folder>` and the last opened folder work
 too). The folder is assembled as `assemble.bat` does, in a temporary copy (a few seconds; the folder is not touched),
