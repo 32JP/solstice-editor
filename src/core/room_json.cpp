@@ -122,7 +122,8 @@ json toJson(const RoomBank& bank) {
     j["version"] = 1;
     j["rooms"] = json::array();
     for (const auto& r : bank.rooms) j["rooms"].push_back(toJson(r));
-    j["idToRoom"] = bank.idToRoom;
+    j["idToRoom"] = std::vector<int>(bank.idToRoom.begin(), bank.idToRoom.begin() + RoomBankLayout::kRoomCount);
+    j["cutsceneRooms"] = {bank.idToRoom[static_cast<std::size_t>(kIntroRoom)], bank.idToRoom[static_cast<std::size_t>(kEndingRoom)]};
     if (bank.creditsLoaded) {
         j["credits"] = json::array();
         for (const auto& c : bank.credits) j["credits"].push_back({c.room, c.x, c.y, c.z});
@@ -219,9 +220,16 @@ RoomBank roomBankFromJson(const json& j) {
     RoomBank b;
     for (const auto& jr : j.at("rooms")) b.rooms.push_back(roomFromJson(jr));
     const auto& ids = j.at("idToRoom");
-    if (ids.size() != b.idToRoom.size()) throw json::other_error::create(501, "idToRoom size mismatch", &ids);
+    if (ids.size() != static_cast<std::size_t>(RoomBankLayout::kRoomCount)) throw json::other_error::create(501, "idToRoom size mismatch", &ids);
+    // The cut-scene rooms are missing (-1) in exports from before the editor had them.
+    const bool cutscenes = j.contains("cutsceneRooms");
     for (std::size_t i = 0; i < b.idToRoom.size(); ++i) {
-        b.idToRoom[i] = ids.at(i).get<int>();
+        const bool cut = isCutsceneRoom(static_cast<int>(i));
+        if (cut && !cutscenes) {
+            b.idToRoom[i] = -1;
+            continue;
+        }
+        b.idToRoom[i] = cut ? j.at("cutsceneRooms").at(i - static_cast<std::size_t>(kIntroRoom)).get<int>() : ids.at(i).get<int>();
         if (b.idToRoom[i] < 0 || static_cast<std::size_t>(b.idToRoom[i]) >= b.rooms.size())
             throw json::other_error::create(501, "idToRoom index out of range", &ids);
     }

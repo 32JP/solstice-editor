@@ -95,7 +95,7 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
     loaded_ = true;
     newSpecialGraphics_ = defaultSpecialGraphics(newSpecialType_);
     map_ = {};
-    mapEdit_ = false;
+    mapEdit_ = mapEditResume_ = false;
     cancelMapDrag();
     savePath_.clear();
     back_.clear();
@@ -121,7 +121,12 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
 }
 
 void EditorApp::selectRoom(int id, bool recordHistory) {
-    if (!loaded_ || id < 0 || id >= RoomBankLayout::kRoomCount) return;
+    if (!loaded_ || id < 0 || id >= kRoomSlots) return;
+    if (isCutsceneRoom(id) && mapEdit_) {  // no world map there
+        mapEditResumeAuto_ = mapEditAuto_;
+        leaveMapEdit();
+        mapEditResume_ = true;
+    }
     if (recordHistory && current_ >= 0 && current_ != id) {
         back_.push_back(current_);
         forward_.clear();
@@ -135,18 +140,25 @@ void EditorApp::selectRoom(int id, bool recordHistory) {
     refreshRender();  // may update the room's tile numbers, so take the working copy afterwards
     work_ = doc_.bank().room(id);
     floorOverride_ = id == 0xE5 && isOriginalE5Floor(work_);
+    if (isCutsceneRoom(id)) {
+        if (!isBlockTool()) setTool(Tool::SelectBlocks);  // no objects there
+    } else if (mapEditResume_) {
+        mapEditResume_ = false;
+        if (showWorldMap_ && !mapMinimized_) {
+            enterMapEdit();
+            mapEditAuto_ = mapEditResumeAuto_;
+        }
+    }
 }
 
 bool EditorApp::prepareBuiltRom() {
     // Every modified room gets game-generated tile numbers before it is written.
     renderer_.setRevealHiddenExits(true);
-    for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
+    for (int id = 0; id < kRoomSlots; ++id) {
         if (!doc_.roomModified(id) || doc_.bank().aliasesOf(id).front() != id) continue;
         TileSolveResult sr = solveRoomTiles(renderer_, doc_.buildBase(), doc_.bank(), id);
         if (!sr.ok) {
-            char buf[64];
-            std::snprintf(buf, sizeof buf, "room $%02X: ", id);
-            setStatus(buf + sr.error, true);
+            setStatus(roomName(id) + ": " + sr.error, true);
             return false;
         }
     }
@@ -368,9 +380,9 @@ bool EditorApp::fixManualTiles(int id, std::vector<LintIssue>* issues) {
     doc_.beginChange();
     doc_.bank() = std::move(c.bank);
     std::snprintf(buf, sizeof buf,
-                  "Room $%02X: %d pixel(s) of block graphics were wrong (manual tile numbers); corrected %d tile number(s), "
+                  "%s: %d pixel(s) of block graphics were wrong (manual tile numbers); corrected %d tile number(s), "
                   "block tiles %d -> %d. Undo with Ctrl+Z.",
-                  id, c.pixelsChanged, c.tilesFixed, c.tilesBefore, c.tilesAfter);
+                  roomName(id).c_str(), c.pixelsChanged, c.tilesFixed, c.tilesBefore, c.tilesAfter);
     setStatus(buf);
     checkingManual_ = true;
     refreshRender();
@@ -383,7 +395,7 @@ void EditorApp::fixAllRooms() {
     RoomBank result = doc_.bank();
     int roomsFixed = 0, roomsTooBig = 0;
     std::vector<bool> seen(result.rooms.size(), false);
-    for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
+    for (int id = 0; id < kRoomSlots; ++id) {
         const auto idx = static_cast<std::size_t>(result.idToRoom[static_cast<std::size_t>(id)]);
         if (seen[idx]) continue;
         seen[idx] = true;
@@ -657,6 +669,10 @@ void EditorApp::frame() {
 }
 
 void EditorApp::setTool(Tool t) {
+    if (inCutscene() && (t == Tool::SelectObjects || t == Tool::AddObject || t == Tool::EditRoute)) {
+        setStatus("The intro and ending rooms have no objects of their own: the game would not show them.", true);
+        return;
+    }
     tool_ = t;
     // Blocks and objects are never selected at the same time.
     const bool objects = t == Tool::SelectObjects || t == Tool::AddObject || t == Tool::EditRoute;
@@ -726,9 +742,8 @@ void EditorApp::handleShortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_V) && selected_.kind == Kind::None) pasteRoomFromClipboard();
         return;
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) selectRoom((current_ + 1) % RoomBankLayout::kRoomCount);
-    if (ImGui::IsKeyPressed(ImGuiKey_PageUp))
-        selectRoom((current_ + RoomBankLayout::kRoomCount - 1) % RoomBankLayout::kRoomCount);
+    if (ImGui::IsKeyPressed(ImGuiKey_PageDown)) selectRoom((current_ + 1) % kRoomSlots);
+    if (ImGui::IsKeyPressed(ImGuiKey_PageUp)) selectRoom((current_ + kRoomSlots - 1) % kRoomSlots);
     if (io.KeyAlt) {
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) goBack();
         if (ImGui::IsKeyPressed(ImGuiKey_RightArrow)) goForward();
@@ -756,7 +771,7 @@ void EditorApp::handleShortcuts() {
         else if (tool_ == Tool::AddObject || tool_ == Tool::EditRoute) setTool(Tool::SelectObjects);
         else setSelection({}, {});
     }
-    if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_M, false)) {
+    if (!io.KeyCtrl && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_M, false) && !inCutscene()) {
         showWorldMap_ = !showWorldMap_;
         if (showWorldMap_) mapMinimized_ = false;
         saveSettings();
@@ -963,11 +978,13 @@ void EditorApp::drawMenuBar() {
             if (ImGui::MenuItem(label, key, zoom_ == z)) zoom_ = z;
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("World map", "M", &showWorldMap_)) {
+        if (ImGui::MenuItem("World map", "M", &showWorldMap_, !inCutscene())) {
             if (showWorldMap_) mapMinimized_ = false;
             saveSettings();
         }
-        if (ImGui::BeginMenu("World map zoom", showWorldMap_)) {
+        if (inCutscene() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("The intro and ending rooms are not on the world map. It is back when another room is opened.");
+        if (ImGui::BeginMenu("World map zoom", showWorldMap_ && !inCutscene())) {
             if (ImGui::MenuItem("Zoom in", nullptr, false, mapZoom_ + 1 < mapZoomCount())) setMapZoom(mapZoom_ + 1);
             if (ImGui::MenuItem("Zoom out", nullptr, false, mapZoom_ > 0)) setMapZoom(mapZoom_ - 1);
             ImGui::Separator();
@@ -984,9 +1001,8 @@ void EditorApp::drawMenuBar() {
         if (ImGui::MenuItem("Back", "Alt+Left", false, !back_.empty())) goBack();
         if (ImGui::MenuItem("Forward", "Alt+Right", false, !forward_.empty())) goForward();
         ImGui::Separator();
-        if (ImGui::MenuItem("Next room", "PgDn")) selectRoom((current_ + 1) % RoomBankLayout::kRoomCount);
-        if (ImGui::MenuItem("Previous room", "PgUp"))
-            selectRoom((current_ + RoomBankLayout::kRoomCount - 1) % RoomBankLayout::kRoomCount);
+        if (ImGui::MenuItem("Next room", "PgDn")) selectRoom((current_ + 1) % kRoomSlots);
+        if (ImGui::MenuItem("Previous room", "PgUp")) selectRoom((current_ + kRoomSlots - 1) % kRoomSlots);
         ImGui::EndMenu();
     }
     drawEmulatorMenu();
@@ -1139,7 +1155,7 @@ void EditorApp::drawQuitPopup() {
 void EditorApp::clearAllData() {
     doc_.clearAll();
     const bool mapEdit = mapEdit_;
-    mapEdit_ = false;
+    mapEdit_ = mapEditResume_ = false;
     cancelMapDrag();
     setTool(Tool::SelectBlocks);
     pendingHistory_ = 0;
@@ -1182,7 +1198,7 @@ void EditorApp::drawClearPopup() {
         ImGui::TextUnformatted(line);
     }
     ImGui::Spacing();
-    ImGui::TextUnformatted("Room $A2 gets its own data. The intro and ending cutscene rooms are kept. "
+    ImGui::TextUnformatted("Room $A2 gets its own data. The intro and ending rooms are kept. "
                            "The ROM file itself does not change until you save.");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
@@ -1274,20 +1290,22 @@ void EditorApp::drawExpandPopup() {
 void EditorApp::drawRoomList() {
     static char filter[16] = "";
     ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##filter", "Filter: room ID (hex)", filter, sizeof filter);
+    ImGui::InputTextWithHint("##filter", "Filter: room ID (hex) or name", filter, sizeof filter);
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerV |
                                   ImGuiTableFlags_SizingFixedFit;
     if (!ImGui::BeginTable("roomtable", 5, flags)) return;
     ImGui::TableSetupScrollFreeze(0, 1);
     for (const char* h : {"ID", "Size", "Obj", "Blk", "Spc"}) ImGui::TableSetupColumn(h);
     ImGui::TableHeadersRow();
-    for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
+    for (int id = 0; id < kRoomSlots; ++id) {  // the intro and ending rooms are last
+        const bool cutscene = isCutsceneRoom(id);
         char idText[16];
-        std::snprintf(idText, sizeof idText, "%02X", id);
+        if (cutscene) std::snprintf(idText, sizeof idText, "%s", roomName(id).c_str());
+        else std::snprintf(idText, sizeof idText, "%02X", id);
         if (filter[0]) {
             bool match = true;
             for (std::size_t i = 0; filter[i] && match; ++i)
-                match = idText[i] && std::toupper(static_cast<unsigned char>(filter[i])) == idText[i];
+                match = idText[i] && std::toupper(static_cast<unsigned char>(filter[i])) == std::toupper(static_cast<unsigned char>(idText[i]));
             if (!match) continue;
         }
         const Room& r = id == current_ ? work_ : doc_.bank().room(id);
@@ -1298,12 +1316,13 @@ void EditorApp::drawRoomList() {
         ImGui::TableNextColumn();
         const bool isCurrent = id == current_;
         char label[32];
-        std::snprintf(label, sizeof label, "$%02X%s%s", id, aliases.size() > 1 ? "~" : "", modified ? " *" : "");
+        std::snprintf(label, sizeof label, "%s%s%s%s", cutscene ? "" : "$", idText, aliases.size() > 1 ? "~" : "", modified ? " *" : "");
         if (modified) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.85f, 0.4f, 1.f));
         if (ImGui::Selectable(label, isCurrent, ImGuiSelectableFlags_SpanAllColumns)) selectRoom(id);
         if (modified) ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) {
-            if (aliases.size() > 1) ImGui::SetTooltip("Shares its data with another room ID (~)");
+            if (cutscene) ImGui::SetTooltip("The room of the %s cut-scene%s", id == kIntroRoom ? "intro" : "ending", modified ? "\nModified (*)" : "");
+            else if (aliases.size() > 1) ImGui::SetTooltip("Shares its data with another room ID (~)");
             else if (modified) ImGui::SetTooltip("Modified (*)");
         }
         if (isCurrent && scrollListToCurrent_) {
@@ -1335,12 +1354,16 @@ void EditorApp::drawToolbar() {
     };
     toolButton("Select blocks (V)", Tool::SelectBlocks,
                "Select and move blocks. Click to select, drag to move.\nArrows move, Shift+Up/Down changes height, Del deletes.");
+    ImGui::BeginDisabled(inCutscene());
     toolButton("Select objects (C)", Tool::SelectObjects,
                "Select and move objects (enemies, items, platforms). Click to select, drag to move.\n"
                "Arrows move half a block, Shift+Up/Down changes height, Del deletes.");
+    ImGui::EndDisabled();
     toolButton("Add block (B)", Tool::AddBlock, "Click a floor cell or a block to add a normal block there.");
     toolButton("Add special (N)", Tool::AddSpecial, "Click a floor cell or a block to add a special block there.");
+    ImGui::BeginDisabled(inCutscene());
     toolButton("Add object (J)", Tool::AddObject, "Click the floor or a block to place an object there (3 per room).");
+    ImGui::EndDisabled();
     if (selectedIsClimber()) {
         // Route editing is a separate mode so moving objects never changes a route by accident.
         if (tool_ == Tool::EditRoute) {
@@ -1916,9 +1939,7 @@ void EditorApp::addSpecialAt(int lo, int hi, int z) {
 
 void EditorApp::copyRoomToClipboard() {
     ImGui::SetClipboardText(toJson(work_).dump().c_str());
-    char buf[64];
-    std::snprintf(buf, sizeof buf, "Copied room $%02X to the clipboard", current_);
-    setStatus(buf);
+    setStatus("Copied to the clipboard: " + roomName(current_));
 }
 
 void EditorApp::pasteRoomFromClipboard() {
@@ -1927,7 +1948,9 @@ void EditorApp::pasteRoomFromClipboard() {
     try {
         work_ = roomFromJson(nlohmann::json::parse(text));
         selected_ = hovered_ = {};
-        setStatus("Pasted room data");
+        const bool objects = inCutscene() && !work_.sprites.empty();
+        if (objects) work_.sprites.clear();
+        setStatus(objects ? "Pasted room data without its objects: the game would not show them here." : "Pasted room data");
     } catch (const std::exception&) {
         setStatus("The clipboard does not contain room data", true);
     }

@@ -22,6 +22,10 @@ std::string hexId(int id) {
 bool EditorApp::hasTeleporter() const { return teleporterCount(work_) > 0; }
 
 bool EditorApp::canAddTeleporter(std::string* why) const {
+    if (inCutscene()) {
+        if (why) *why = "The intro and ending rooms cannot have a teleporter: nobody can use it there.";
+        return false;
+    }
     if (hasTeleporter()) {
         if (why) *why = "Only one teleporter is allowed per room: the game sends all teleporters of a room to the same place.";
         return false;
@@ -375,7 +379,7 @@ void EditorApp::drawTeleporterWindow() {
     const bool full = t.entries.size() + 2 > t.capacity;
     const char* blocked = !hasTeleporter() ? "This room has no teleporter block." : pair >= 0 ? "This room's teleporter is already linked."
                         : full             ? "The table is full: remove a pair first." : nullptr;
-    if (blocked) ui::textWrappedColored(kWarnText, "Room $%02X: %s", current_, blocked);
+    if (blocked) ui::textWrappedColored(kWarnText, "%s: %s", roomName(current_).c_str(), blocked);
     else ImGui::Text("Room $%02X with:", current_);
     ImGui::BeginDisabled(blocked != nullptr);
     int others = 0;

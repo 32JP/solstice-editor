@@ -561,7 +561,9 @@ bool genRoomData(const GenContext& c, const AsmRegionInfo& r, const std::vector<
             out.push_back("");
             out.push_back(it->second + ":");
             const auto& ids = c.roomIds.at(a);
-            std::string head = "; room " + hx2(static_cast<unsigned>(ids[0]));
+            std::string head = ids[0] == kIntroRoom    ? "; intro cut-scene room (its palette is not used: bank 0 $86D5 replaces it)"
+                               : ids[0] == kEndingRoom ? "; ending cut-scene room (its palette is not used: bank 0 $86D5 replaces it)"
+                                                       : "; room " + hx2(static_cast<unsigned>(ids[0]));
             if (ids.size() > 1) {
                 head += " (also used by";
                 for (std::size_t k = 1; k < ids.size(); ++k) head += " " + hx2(static_cast<unsigned>(ids[k]));
@@ -778,16 +780,19 @@ std::map<int, std::vector<std::string>> loadRoomNotes(const std::string& base) {
     return notes;
 }
 
-GenContext makeContext(const Rom& rom) {
-    using L = RoomBankLayout;
+// The labels of the intro and ending rooms in the original disassembly.
+constexpr const char* kCutsceneLabels[2] = {"tbl_0x01E57F_intro_cutscene_room_data", "tbl_0x01E598_final_cutscene_room_data"};
+
+GenContext makeContext(const Rom& rom, const std::array<std::string, 2>& cutsceneLabels) {
     GenContext c{rom, {}, {}, {}};
-    for (int id = 0; id < L::kRoomCount; ++id) {
-        const u16 a = static_cast<u16>(rom.read(3, static_cast<u16>(L::kPtrLo + id)) |
-                                       (rom.read(3, static_cast<u16>(L::kPtrHi + id)) << 8));
+    for (int id = 0; id < kRoomSlots; ++id) {
+        const u16 a = roomDataAddress(rom, id);
         bool inside = false;
         for (const auto& r : roomRegions(rom)) inside = inside || (a >= r.start && a < r.end);
         if (!inside) continue;
-        if (!c.roomLabels.count(a)) c.roomLabels[a] = "room_data_" + id2(static_cast<unsigned>(id));
+        if (!c.roomLabels.count(a))
+            c.roomLabels[a] = isCutsceneRoom(id) ? cutsceneLabels[static_cast<std::size_t>(id - kIntroRoom)]
+                                                 : "room_data_" + id2(static_cast<unsigned>(id));
         c.roomIds[a].push_back(id);
     }
     return c;
@@ -1151,9 +1156,6 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
             return false;
         }
     }
-    GenContext ctx = makeContext(rom);
-    ctx.notes = loadRoomNotes(base);
-
     // What the disassembly assembles to now.
     const AsmTools tools = toolsIn ? *toolsIn : findAsmTools(dir);
     AsmWorkDir work;
@@ -1200,8 +1202,34 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         files[name] = std::move(f);
     }
 
-    // 1. Regions the editor owns are generated from the ROM.
     std::vector<std::pair<long, long>> covered;  // file offsets [from, to)
+
+    // The intro and ending rooms are room data too, but bank 0's loaders have their addresses ("LDA #< label"). The
+    // labels keep their names and move with the rooms, so those operands need no edit (only their listing bytes).
+    std::array<std::string, 2> cutsceneLabels = {kCutsceneLabels[0], kCutsceneLabels[1]};
+    if (const CutsceneLoaders now = cutsceneLoaders(rom), old = cutsceneLoaders(was); now.found && old.found && now.code == old.code) {
+        AsmFile& f = files["bank_00.asm"];
+        const auto lay = layoutLines(f, 0, base, was);
+        for (std::size_t i = 0; i < f.lines.size(); ++i)
+            for (std::size_t k = 0; k < 4; ++k) {
+                const long off = fileOffsetOf(0, static_cast<u16>(now.code[k / 2] + (k % 2) * 4));
+                if (lay[i].off != off || lay[i].size != 2) continue;
+                std::string body;
+                const bool prefixed = asmListingOffset(f.lines[i], &body) >= 0;
+                const std::string t = trim(stripComment(prefixed ? body : f.lines[i]));
+                const std::size_t at = t.find(k % 2 ? "#>" : "#<");
+                if (at == std::string::npos) continue;  // a number: edited in place like other operands
+                const std::string name = trim(t.substr(at + 2));
+                if (name.empty() || !isIdentStart(name[0]) || !std::all_of(name.begin(), name.end(), isIdentChar)) continue;
+                cutsceneLabels[k / 2] = name;
+                if (prefixed) setListingColumns(f.lines[i], rom, off, 2);
+                covered.push_back({off + 1, off + 2});
+            }
+    }
+    GenContext ctx = makeContext(rom, cutsceneLabels);
+    ctx.notes = loadRoomNotes(base);
+
+    // 1. Regions the editor owns are generated from the ROM.
     for (const auto& def : regionDefs(&rom)) {
         const AsmRegionInfo& r = def.info;
         AsmFile& f = files[r.file];
@@ -1218,6 +1246,21 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         long bytes = 0;
         std::vector<OldLabel> labels;
         if (!measure(f, span, &bytes, &labels, &why)) return fail(why);
+        if (marked && r.name == "room_data" && bytes == RoomBankLayout::kOriginalIntro - r.start) {
+            // Exported by an editor that left the intro and ending rooms after the region alone: they are part of it now.
+            const auto lay = layoutLines(f, r.bank, base, was);
+            const long from = fileOffsetOf(r.bank, RoomBankLayout::kOriginalIntro), to = fileOffsetOf(r.bank, r.end);
+            std::size_t last = span.end;
+            for (std::size_t i = span.end; i < f.lines.size() && (lay[i].off < 0 || lay[i].off < to); ++i)
+                if (lay[i].off >= from && lay[i].size > 0) last = i;
+            if (last == span.end) return fail("the intro and ending rooms do not follow it");
+            const std::string marker = f.lines[span.end];
+            f.lines.erase(f.lines.begin() + static_cast<long>(span.end));
+            f.lines.insert(f.lines.begin() + static_cast<long>(last), marker);
+            span.end = last;
+            labels.clear();
+            if (!measure(f, span, &bytes, &labels, &why)) return fail(why);
+        }
         if (bytes != r.end - r.start)
             return fail("its text holds " + std::to_string(bytes) + " bytes instead of " +
                         std::to_string(r.end - r.start) + "; fix it by hand or restore the original lines");

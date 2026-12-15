@@ -263,9 +263,10 @@ whose code moved (built from a changed disassembly, or another hack) it first ch
 uses each table there (the credit checkpoints, climber routes, key/detonator rules, demos, teleporters, texts and
 the Extras groups); a table whose code differs is neither shown correctly nor written, and on opening the status
 bar lists those tables and suggests File > Open disassembly folder instead. A ROM whose room data does not end
-where the original's does (the intro room at bank 3 `$E56F`, found through the loader that uses it) or whose room
-pointer code at `$FECC` differs is not opened at all, with the same advice, because saving rooms into it would
-overwrite other data. An unchanged ROM of this kind is saved byte for byte. `tests/moved_code_test.cpp`.
+where the original's does (the climber route code at bank 3 `$E5F2`), whose intro and ending rooms are not found through
+the code that loads them, or whose room pointer code at `$FECC` differs is not opened at all, with the same advice,
+because saving rooms into it would overwrite other data. An unchanged ROM of this kind is saved byte for byte (except
+for the ending room's leftover objects, see "Intro and Ending"). `tests/moved_code_test.cpp`.
 
 File > Export rooms as an image writes PNG "exploded views": one image per floor (rooms linked by side exits), every
 room as the room view draws it, laid out like the world map with space at every linked wall ("Space between rooms" is
@@ -287,17 +288,29 @@ from the starting room's floor, named after each floor's first room), then `<nam
 (Cancel stops it); the original game takes about 10 seconds. `core/world_layout.*`, `app/editor_mapimage.cpp`; from the
 command line: `soledit rom.nes --map-image out.png [--map-image-zoom 2] --screenshot shot.png`.
 
+Intro and Ending, at the bottom of the room list, are the rooms of the two cut-scenes (bank 3
+`tbl_0x01E57F_intro_cutscene_room_data` and `tbl_0x01E598_final_cutscene_room_data`). Walls, floor, exits (only how the
+openings look), blocks and special blocks are edited as in other rooms. Their palette is one palette for both, bank 0
+`tbl_86D5_intro_ending_room_palette` (also in Tools > Extras with the characters' colours); the palette in the rooms' own
+data is not used by the game. Objects, object and exit rules and teleporters are not available there, and the world map
+is hidden until another room is opened. The sequences themselves (who walks where) are not edited. The two rooms share
+the room data space with the others, and the editor rewrites their addresses in the code that loads them (bank 0 `$A73E`
+and `$A749`). The original ending room has three objects left over from room $E2, which the game never shows: they are
+left out when a ROM is opened, which is not an unsaved change by itself, so the next save is 15 bytes shorter there.
+`tests/cutscene_test.cpp` plays the game's own cut-scenes to check they show the rooms as the editor does. Command
+line: `--room FD` (Intro), `--room FE` (Ending).
+
 File > Clear all room data starts from a clean state: every room becomes an empty 3x3 placeholder with its own data, and
 the exit/object rules, staff piece checks, climber routes, teleporter table and title-screen gameplay demos are cleared. It asks first
-(Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. Cut-scene rooms and the
+(Yes unlocks after 3 seconds) and cannot be undone; the ROM file changes only when saved. The Intro and Ending rooms and the
 credit checkpoints are kept (those update when a credit is placed).
 
 File > Expand ROM to 256 KB makes the ROM the expanded size: 8 PRG banks instead of 4, still mapper 7 (the 256 KB size
 is AOROM). The key/detonator exit and object rules, the staff piece checks, the teleporter table, the gameplay demos and
 the climber routes move to bank 4 with the code that reads them, and get much more room: 63 exit and 63 object rules
 (11 and 9 before), 31 teleporter pairs (3), 2048 bytes of demo input (210) and 428 bytes of routes (120). The key and
-credit pictures move to bank 5, so the end of bank 3 ($E5F2-$FDFF) holds rooms too: 31221 bytes of room data instead of
-25063 (each room goes into the first of the two places with room for it). The rest of banks 5-7 is free space. The result is the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`,
+credit pictures move to bank 5, so the end of bank 3 ($E5F2-$FDFF) holds rooms too: 31352 bytes of room data instead of
+25194 (each room goes into the first of the two places with room for it). The rest of banks 5-7 is free space. The result is the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`,
 `soltool expand`), and the game plays exactly as before, except that room changes take slightly longer (about 1900 CPU
 cycles per room load, sometimes a frame; most noticeable with teleporters), so input movies recorded on the 128 KB ROM
 can desync. It asks first and is one-way: undo does not reverse it and the
@@ -365,6 +378,6 @@ skipped when the assembler cannot be run.
 - `src/emu` — headless NES (6502, PPU, mapper 7); copying `emu::Nes` is a save state
 - `src/render` — `RoomRenderer`: runs the game's own room loader to get pixel-exact room images
 - `src/app` — `soledit`: UI (`editor_app.cpp`, `editor_panels.cpp`), `Document` (undo/redo, rebuild, save), projection (`iso.cpp`)
-- `tests` — `document_test` (editing, saving, re-booting the saved ROM), `tile_solver_test` (automatic tile numbers),
+- `tests` — `document_test` (editing, saving, re-booting the saved ROM), `cutscene_test` (the Intro and Ending rooms), `tile_solver_test` (automatic tile numbers),
   `objects_test` (object catalog, sprite placement, credit checkpoints)
 - `tools/gen_object_names.py` — regenerates `src/core/object_names.inc` from `bank_val.inc`

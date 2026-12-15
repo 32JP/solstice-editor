@@ -16,7 +16,49 @@ std::string hex4(unsigned v) {
 }
 }  // namespace
 
+std::string roomName(int id) {
+    if (id == kIntroRoom) return "Intro";
+    if (id == kEndingRoom) return "Ending";
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "Room $%02X", static_cast<unsigned>(id));
+    return buf;
+}
+
+CutsceneLoaders cutsceneLoaders(const Rom& rom) {
+    CutsceneLoaders out;
+    // Twice in a row: LDA #lo, STA $16, LDA #hi, STA $17, JMP loc_A764_analyze_room_data.
+    auto loader = [&](unsigned a) {
+        auto at = [&](unsigned k) { return rom.read(0, static_cast<u16>(a + k)); };
+        return at(0) == 0xA9 && at(2) == 0x85 && at(3) == 0x16 && at(4) == 0xA9 && at(6) == 0x85 && at(7) == 0x17 && at(8) == 0x4C;
+    };
+    constexpr unsigned kSize = 11;
+    for (unsigned a = 0x8000; a + 2 * kSize <= 0xFE00; ++a) {
+        if (!loader(a) || !loader(a + kSize) ||
+            rom.read16(0, static_cast<u16>(a + 9)) != rom.read16(0, static_cast<u16>(a + kSize + 9)))
+            continue;
+        out.found = true;
+        for (unsigned k = 0; k < 2; ++k) {
+            const unsigned c = a + k * kSize;
+            out.code[k] = static_cast<u16>(c);
+            out.room[k] = static_cast<u16>(rom.read(0, static_cast<u16>(c + 1)) | (rom.read(0, static_cast<u16>(c + 5)) << 8));
+        }
+        break;
+    }
+    return out;
+}
+
+u16 roomDataAddress(const Rom& rom, int id) {
+    if (isCutsceneRoom(id)) {
+        const CutsceneLoaders c = cutsceneLoaders(rom);
+        return c.found ? c.room[static_cast<std::size_t>(id - kIntroRoom)] : u16{0};
+    }
+    if (id < 0 || id >= RoomBankLayout::kRoomCount) return 0;
+    return static_cast<u16>(rom.read(Rom::kRoomBank, static_cast<u16>(RoomBankLayout::kPtrLo + id)) |
+                            (rom.read(Rom::kRoomBank, static_cast<u16>(RoomBankLayout::kPtrHi + id)) << 8));
+}
+
 std::vector<int> RoomBank::aliasesOf(int id) const {
+    if (isCutsceneRoom(id)) return {id};
     std::vector<int> ids;
     const int idx = idToRoom[static_cast<std::size_t>(id)];
     for (int i = 0; i < RoomBankLayout::kRoomCount; ++i)
@@ -38,6 +80,15 @@ std::size_t RoomBank::dropRawChunks() {
     return freed;
 }
 
+int RoomBank::dropCutsceneObjects() {
+    int n = 0;
+    for (int id : {kIntroRoom, kEndingRoom}) {
+        n += static_cast<int>(room(id).sprites.size());
+        room(id).sprites.clear();
+    }
+    return n;
+}
+
 Room blankRoom() {
     Room r;
     r.palette = {0x27, 0x17, 0x37};
@@ -46,11 +97,18 @@ Room blankRoom() {
 }
 
 void RoomBank::clearAll() {
+    const Room intro = room(kIntroRoom), ending = room(kEndingRoom);
     rooms.assign(RoomBankLayout::kRoomCount, blankRoom());
     layout.clear();
     for (int i = 0; i < RoomBankLayout::kRoomCount; ++i) {
         idToRoom[static_cast<std::size_t>(i)] = i;
         layout.emplace_back(RoomChunk{i});
+    }
+    for (int id : {kIntroRoom, kEndingRoom}) {
+        const int index = static_cast<int>(rooms.size());
+        rooms.push_back(id == kIntroRoom ? intro : ending);
+        idToRoom[static_cast<std::size_t>(id)] = index;
+        layout.emplace_back(RoomChunk{index});
     }
     if (routes.loaded) {
         routes.bodies.assign(kRouteCount, {});
@@ -107,50 +165,39 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     out = RoomBank{};
 
     // The game must read the rooms where the editor writes them: the pointer tables at $8000/$80FD (used at
-    // $FECC/$FED1, which never move), and the region ending where the intro room starts: bank 0
-    // sub_A73E_load_intro_room (LDA #<$E56F, STA $16, LDA #>$E56F, STA $17), looked for in the whole bank
-    // because other code may have moved it. A ROM whose code differs there is refused rather than written over.
-    {
-        const bool ptrs = rom.read(bank, 0xFECC) == 0xBD && rom.read16(bank, 0xFECD) == L::kPtrLo &&
-                          rom.read(bank, 0xFED1) == 0xBD && rom.read16(bank, 0xFED2) == L::kPtrHi;
-        const u8 introLoader[] = {0xA9, lo(L::kRegionEnd), 0x85, 0x16, 0xA9, hi(L::kRegionEnd), 0x85, 0x17};
-        bool end = false;
-        long introAt = -1;  // where this ROM's loader has the intro room, for the message
-        for (unsigned a = 0x8000; !end && a + sizeof introLoader <= 0x10000; ++a) {
-            end = true;
-            for (unsigned k = 0; k < sizeof introLoader; ++k) {
-                const u8 v = rom.read(0, static_cast<u16>(a + k));
-                if (v == introLoader[k]) continue;
-                end = false;
-                if (k != 1 && k != 5) break;  // the operands may differ
-            }
-            if (!end && introAt < 0 && rom.read(0, static_cast<u16>(a)) == 0xA9 && rom.read(0, static_cast<u16>(a + 2)) == 0x85 &&
-                rom.read(0, static_cast<u16>(a + 3)) == 0x16 && rom.read(0, static_cast<u16>(a + 4)) == 0xA9 &&
-                rom.read(0, static_cast<u16>(a + 6)) == 0x85 && rom.read(0, static_cast<u16>(a + 7)) == 0x17)
-                introAt = rom.read(0, static_cast<u16>(a + 1)) | (rom.read(0, static_cast<u16>(a + 5)) << 8);
-        }
-        if (!ptrs || !end) {
-            if (error)
-                *error = std::string("the room data is not where the original game has it (") +
-                         (!ptrs ? "the room pointer code at bank 3 $FECC differs"
-                                : "the intro room is " + (introAt >= 0 ? "at " + hex4(static_cast<unsigned>(introAt)) : std::string("not found")) +
-                                      ", the original game has it at " + hex4(L::kRegionEnd) + " in bank 3, where the rooms end") +
-                         "). This ROM's code was changed, so the editor does not open it: rooms written into it would "
-                         "overwrite other data. If it was built from a disassembly, open that folder instead (File > Open "
-                         "disassembly folder)";
-            return false;
-        }
-    }
+    // $FECC/$FED1, which never move), and the region from the first room to the climber route step's code ($E5F2, its
+    // entry in the bank switch table at $FFCA), with the two cut-scene rooms in it. A ROM whose code differs there is
+    // refused rather than written over.
+    const CutsceneLoaders loaders = cutsceneLoaders(rom);
+    auto refuse = [&](const std::string& what) {
+        if (error)
+            *error = "the room data is not where the original game has it (" + what +
+                     "). This ROM's code was changed, so the editor does not open it: rooms written into it would "
+                     "overwrite other data. If it was built from a disassembly, open that folder instead (File > Open "
+                     "disassembly folder)";
+        return false;
+    };
+    auto refuseCutscene = [&](u16 addr) {
+        return refuse((addr == loaders.room[0] ? "the intro room is at " : "the ending room is at ") + hex4(addr) +
+                      ", which is not room data of its own");
+    };
+    if (rom.read(bank, 0xFECC) != 0xBD || rom.read16(bank, 0xFECD) != L::kPtrLo || rom.read(bank, 0xFED1) != 0xBD ||
+        rom.read16(bank, 0xFED2) != L::kPtrHi)
+        return refuse("the room pointer code at bank 3 $FECC differs");
+    if (!loaders.found) return refuse("the code that loads the intro and ending rooms was not found");
+    if (!rom.expanded() && rom.read16(bank, 0xFFCA) + 1 < L::kRegionEnd)
+        return refuse("the climber route code after the rooms is at " + hex4(rom.read16(bank, 0xFFCA) + 1u) +
+                      ", the original game has it at " + hex4(L::kRegionEnd));
 
     const std::vector<RoomRegion> regions = roomRegions(rom);
-    std::array<u16, L::kRoomCount> ptr{};
+    std::array<u16, kRoomSlots> ptr{};
     std::map<u16, int> addrToIndex;  // sorted by address
-    for (int i = 0; i < L::kRoomCount; ++i) {
-        ptr[static_cast<std::size_t>(i)] = static_cast<u16>(rom.read(bank, static_cast<u16>(L::kPtrLo + i)) |
-                                                            (rom.read(bank, static_cast<u16>(L::kPtrHi + i)) << 8));
+    for (int i = 0; i < kRoomSlots; ++i) {
+        ptr[static_cast<std::size_t>(i)] = isCutsceneRoom(i) ? loaders.room[static_cast<std::size_t>(i - kIntroRoom)] : roomDataAddress(rom, i);
         const u16 p = ptr[static_cast<std::size_t>(i)];
         bool inside = false;
         for (const auto& r : regions) inside = inside || (p >= r.start && p < r.end);
+        if (isCutsceneRoom(i) && (!inside || addrToIndex.count(p))) return refuseCutscene(p);
         if (!inside) {
             if (error) *error = "room pointer " + std::to_string(i) + " = " + hex4(p) + " outside room region";
             return false;
@@ -158,14 +205,15 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
         addrToIndex.emplace(p, 0);
     }
 
-    // Each region in address order: rooms, the bytes between them, and its rest. The first region's rest is kept
-    // (byte for byte, as before there was a second); the second's only when it is not all $FF.
+    // Each region in address order: rooms, the bytes between them, and its rest (unless that is all $FF: free).
+    auto isCutsceneAddr = [&](u16 a) { return a == loaders.room[0] || a == loaders.room[1]; };
     for (std::size_t ri = 0; ri < regions.size(); ++ri) {
         const RoomRegion& reg = regions[ri];
-        u16 cursor = reg.start;
+        u16 cursor = reg.start, previous = 0;
         for (auto it = addrToIndex.lower_bound(reg.start); it != addrToIndex.end() && it->first < reg.end; ++it) {
             const u16 addr = it->first;
             if (addr < cursor) {
+                if (isCutsceneAddr(addr) || isCutsceneAddr(previous)) return refuseCutscene(isCutsceneAddr(addr) ? addr : previous);
                 if (error) *error = "overlapping room data at " + hex4(addr);
                 return false;
             }
@@ -177,11 +225,12 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
             }
             u16 end = 0;
             auto room = decodeRoom(rom, bank, addr, &end, error);
-            if (!room) return false;
+            if (!room) return isCutsceneAddr(addr) ? refuseCutscene(addr) : false;
             it->second = static_cast<int>(out.rooms.size());
             out.rooms.push_back(std::move(*room));
             out.layout.emplace_back(RoomChunk{it->second});
             cursor = end;
+            previous = addr;
         }
         if (cursor > reg.end) {
             if (error) *error = "last room runs past region end (" + hex4(cursor) + ")";
@@ -195,11 +244,11 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
                 raw.bytes.push_back(rom.read(bank, a));
                 allFF = allFF && raw.bytes.back() == 0xFF;
             }
-            if (ri == 0 || !allFF) out.layout.emplace_back(std::move(raw));
+            if (!allFF) out.layout.emplace_back(std::move(raw));
         }
     }
     out.capacity = roomDataCapacity(rom);
-    for (int i = 0; i < L::kRoomCount; ++i)
+    for (int i = 0; i < kRoomSlots; ++i)
         out.idToRoom[static_cast<std::size_t>(i)] = addrToIndex.at(ptr[static_cast<std::size_t>(i)]);
     out.creditsLoaded = creditTableFound(rom);
     if (out.creditsLoaded) out.credits = readCreditTable(rom);
@@ -237,12 +286,17 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
         if (rc) roomAddr[static_cast<std::size_t>(rc->roomIndex)] = static_cast<long>(regions[ri].start + blob[ri].size());
         blob[ri].insert(blob[ri].end(), bytes.begin(), bytes.end());
     }
-    for (int i = 0; i < L::kRoomCount; ++i) {
+    for (int i = 0; i < kRoomSlots; ++i) {
         const long a = roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])];
         if (a < 0) {
-            if (error) *error = "room ID " + std::to_string(i) + " refers to a room missing from the layout";
+            if (error) *error = roomName(i) + " refers to a room missing from the layout";
             return false;
         }
+    }
+    const CutsceneLoaders loaders = cutsceneLoaders(rom);
+    if (!loaders.found) {
+        if (error) *error = "the code that loads the intro and ending rooms was not found";
+        return false;
     }
 
     {
@@ -268,6 +322,11 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
         const auto a = static_cast<u16>(roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])]);
         rom.write(b, static_cast<u16>(L::kPtrLo + i), static_cast<u8>(a & 0xFF));
         rom.write(b, static_cast<u16>(L::kPtrHi + i), static_cast<u8>(a >> 8));
+    }
+    for (std::size_t k = 0; k < 2; ++k) {
+        const auto a = static_cast<u16>(roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(kIntroRoom) + k])]);
+        rom.write(0, static_cast<u16>(loaders.code[k] + 1), static_cast<u8>(a & 0xFF));
+        rom.write(0, static_cast<u16>(loaders.code[k] + 5), static_cast<u8>(a >> 8));
     }
     return true;
 }

@@ -88,7 +88,7 @@ int cmdRoundtrip(const char* path, bool compact) {
     RoomBank again;
     if (!decodeRoomBank(out, again, &err)) return fail("re-decode failed: " + err);
     if (again.idToRoom.size() != bank.idToRoom.size()) return fail("room count changed");
-    for (int id = 0; id < RoomBankLayout::kRoomCount; ++id)
+    for (int id = 0; id < kRoomSlots; ++id)
         if (again.room(id) != bank.room(id)) return fail("room " + std::to_string(id) + " changed after compaction");
     std::printf("OK: compacted, freed %zu bytes; %zu / %zu bytes used (%zu free)\n", freed, bank.usedBytes(),
                 bank.capacity, bank.capacity - bank.usedBytes());
@@ -332,8 +332,7 @@ int cmdSolveTiles(const char* path, bool normals) {
         if (!r.ok) return fail("room " + std::to_string(id) + ": " + r.error);
         Rom solved = built;
         std::copy(r.solvedPrg.begin(), r.solvedPrg.end(), solved.bytes().begin() + Rom::kHeaderSize);
-        const u16 addr = static_cast<u16>(solved.read(Rom::kRoomBank, static_cast<u16>(RoomBankLayout::kPtrLo + id)) |
-                                          (solved.read(Rom::kRoomBank, static_cast<u16>(RoomBankLayout::kPtrHi + id)) << 8));
+        const u16 addr = roomDataAddress(solved, id);
         auto got = decodeRoom(solved, Rom::kRoomBank, addr, nullptr, &err);
         if (!got) return fail(err);
         ++roomsChecked;

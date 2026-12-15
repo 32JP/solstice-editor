@@ -41,6 +41,7 @@ void EditorApp::setMapZoom(int index, ImVec2 anchor) {
 }
 
 void EditorApp::updateWorldMap() {
+    if (inCutscene()) return;  // not on the map, which is hidden there
     const int root = mapRoomId(doc_.bank(), current_);
     const bool sameRoom = map_.root == root || mapEdit_;
     WorldMap m;
@@ -174,7 +175,7 @@ int EditorApp::teleportRoom(int id) const {
 
 void EditorApp::drawWorldMap() {
     if (mapEdit_ && (!showWorldMap_ || mapMinimized_)) leaveMapEdit();  // nothing to edit on
-    if (!showWorldMap_ || current_ < 0) return;
+    if (!showWorldMap_ || current_ < 0 || inCutscene()) return;
     const ImVec2 area = mapAreaPos_, areaSize = mapAreaSize_;
     const float btn = 22, gap = 4, barW = 8 * btn + 8 * gap;  // three room buttons, a gap, five view buttons
     // "Edit mode" / "View mode" left of the buttons, and "Add room..." left of it in edit mode.

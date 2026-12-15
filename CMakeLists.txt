@@ -154,6 +154,9 @@ add_test(NAME render_all_rooms    COMMAND soltool render "${SOLSTICE_ROM}" all "
 add_executable(document_test tests/document_test.cpp)
 target_link_libraries(document_test PRIVATE soldoc solrender)
 add_test(NAME document_edit_save   COMMAND document_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
+add_executable(cutscene_test tests/cutscene_test.cpp)
+target_link_libraries(cutscene_test PRIVATE soldoc solrender)
+add_test(NAME cutscene_rooms COMMAND cutscene_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(moved_code_test tests/moved_code_test.cpp)
 target_link_libraries(moved_code_test PRIVATE soldoc solrender)
 add_test(NAME moved_code_plain_rom COMMAND moved_code_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
@@ -202,7 +205,8 @@ add_test(NAME roundtrip_identical_256k COMMAND soltool roundtrip "${SOLSTICE_ROM
 add_test(NAME document_edit_save_256k COMMAND document_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME objects_256k COMMAND objects_test "${SOLSTICE_ROM_256K}")
 add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
-set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k teleporters_match_game_256k
+add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
+set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
 
 add_executable(asm_project_test tests/asm_project_test.cpp)

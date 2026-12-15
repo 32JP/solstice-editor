@@ -34,8 +34,10 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
     using L = LintIssue::Level;
     std::vector<LintIssue> out;
     const Room& r = bank.room(roomId);
+    // Nobody plays in the cut-scene rooms: only what changes how they look matters there.
+    const bool played = !isCutsceneRoom(roomId);
     const int teleporterRoomsMax = static_cast<int>(bank.teleporters.capacity);
-    if (const int n = static_cast<int>(teleporterRooms(bank).size()); teleporterCount(r) && n > teleporterRoomsMax)
+    if (const int n = static_cast<int>(teleporterRooms(bank).size()); played && teleporterCount(r) && n > teleporterRoomsMax)
         out.push_back({L::Warning, fmt("%d rooms have a teleporter, but the table can link only %d.", n, teleporterRoomsMax)});
 
     if (r.size >= kRoomSizeCount) out.push_back({L::Error, fmt("Room size $%02X is outside the size table.", r.size)});
@@ -49,21 +51,22 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
         if (outside(r.specials[i].xy))
             out.push_back({L::Warning, fmt("Special block %d is outside the %dx%d floor.", static_cast<int>(i + 1), d.x, d.y)});
     for (std::size_t i = 0; i < r.blocks.size(); ++i)
-        if (r.blocks[i].z > kMaxBlockZ && r.blocks[i].z < kVisualBlockZ)
+        if (played && r.blocks[i].z > kMaxBlockZ && r.blocks[i].z < kVisualBlockZ)
             out.push_back({L::Warning, fmt("Block %d is above Z %d: it has no collision.", static_cast<int>(i + 1), kMaxBlockZ)});
     for (std::size_t i = 0; i < r.specials.size(); ++i)
-        if (r.specials[i].z > kMaxSpecialZ)
+        if (played && r.specials[i].z > kMaxSpecialZ)
             out.push_back({L::Warning, fmt("Special block %d is above Z %d: it acts as a solid block.", static_cast<int>(i + 1), kMaxSpecialZ)});
     for (std::size_t i = 0; i < r.specials.size(); ++i)
         if ((r.specials[i].type & kSpecialObjectPriority) && !specialAllowsObjectPriority(r.specials[i].type))
             out.push_back({L::Error, fmt("Special block %d: object priority ($40) on a disappearing or appearing block; the game "
                                          "does not recognise the block (it acts solid, and a disappearing one breaks the blocks after it).",
                                          static_cast<int>(i + 1))});
-    for (const std::string& p : specialLimitProblems(r)) out.push_back({L::Error, p});
+    if (played)
+        for (const std::string& p : specialLimitProblems(r)) out.push_back({L::Error, p});
     for (ExitSide side : {ExitSide::NW, ExitSide::NE, ExitSide::SE, ExitSide::SW}) {
         const Exit& e = r.exits[static_cast<std::size_t>(side)];
         if (!e.present) continue;
-        if ((e.position >> 3) > kMaxExitZ)
+        if (played && (e.position >> 3) > kMaxExitZ)
             out.push_back({L::Warning, std::string(exitSideName(side)) + fmt(" exit is above Z %d: Shadax cannot reach it.", kMaxExitZ)});
         if ((e.position & 7) > exitAlongMax(r.size, side))
             out.push_back({L::Warning, std::string(exitSideName(side)) +
@@ -71,7 +74,7 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
     }
     if (r.sprites.size() > 3)
         out.push_back({L::Error, fmt("%d objects; the game has slots for 3.", static_cast<int>(r.sprites.size()))});
-    if (const int n = teleporterCount(r); n > 1)
+    if (const int n = played ? teleporterCount(r) : 0; n > 1)
         out.push_back({L::Warning, fmt("%d teleporters in this room: the game sends all of them to the same place.", n)});
     else if (n == 1 && bank.teleporters.loaded && teleporterPairOf(bank, bank.teleporters, roomId) < 0)
         out.push_back({L::Info, "The teleporter is not in the teleporter table: it does nothing."});
@@ -104,7 +107,7 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
 
     for (int s = 0; s < kExitSideCount; ++s) {
         const Exit& e = r.exits[static_cast<std::size_t>(s)];
-        if (!e.present) continue;
+        if (!e.present || !played) continue;
         const auto side = static_cast<ExitSide>(s);
         if (e.destination == 0xFE) continue;  // final cut-scene
         if (e.destination >= RoomBankLayout::kRoomCount) {

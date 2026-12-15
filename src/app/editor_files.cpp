@@ -252,7 +252,7 @@ void EditorApp::runInEmulator() {
 
 void EditorApp::drawPaletteTools(Room& r) {
     if (ImGui::SmallButton("Copy from a room...")) {
-        copyPaletteRoom_ = static_cast<u8>(current_);
+        copyPaletteRoom_ = inCutscene() ? u8{0} : static_cast<u8>(current_);
         openCopyPalette_ = true;
     }
     ImGui::SameLine();

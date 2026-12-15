@@ -45,7 +45,8 @@ bool flagBit(const char* text, u8& byte, u8 bit) {
 }  // namespace
 
 void EditorApp::drawProperties() {
-    ImGui::Text("Room $%02X", current_);
+    ImGui::TextUnformatted(roomName(current_).c_str());
+    if (inCutscene()) drawCutsceneNote();
     const auto aliases = doc_.bank().aliasesOf(current_);
     if (aliases.size() > 1) {
         ImGui::SameLine();
@@ -102,6 +103,45 @@ void EditorApp::drawProperties() {
     ImGui::EndTabBar();
 }
 
+void EditorApp::drawCutsceneNote() {
+    const bool intro = current_ == kIntroRoom;
+    ui::textWrappedDisabled("The room of the %s cut-scene. The walls, floor, exits, blocks and special blocks can be edited; "
+                            "nothing in it moves or reacts, and the characters are added by the cut-scene itself, which the "
+                            "editor does not change.", intro ? "intro" : "ending");
+    ui::textWrappedColored(ImVec4(1, 0.8f, 0.3f, 1), "The palette is shared: the intro and the ending use the same one.");
+}
+
+// The palette bytes of the two rooms' own data are never used: the cut-scenes load tbl_86D5_intro_ending_room_palette.
+void EditorApp::drawCutscenePalette() {
+    const GameExtras& e = doc_.bank().extras;
+    if (!e.palettesOk) {
+        ui::textWrappedColored(ImVec4(1, 0.6f, 0.3f, 1), "This ROM's code for the cut-scene palette is not the known one: it cannot be edited.");
+        return;
+    }
+    Room p = work_;  // the palette tools edit a room's palette
+    std::copy(e.introPal.begin() + 1, e.introPal.begin() + 4, p.palette.begin());
+    const std::array<u8, 3> before = p.palette;
+    ImGui::ColorButton("Backdrop (Tools > Extras)##bg", ui::nesColor(e.introPal[16]), ImGuiColorEditFlags_NoAlpha, ImVec2(20, 20));
+    for (int i = 0; i < 3; ++i) {
+        ImGui::SameLine();
+        ImGui::PushID(i);
+        ui::nesColorPicker("pal", p.palette[static_cast<std::size_t>(i)]);
+        ImGui::PopID();
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("$%02X $%02X $%02X", p.palette[0], p.palette[1], p.palette[2]);
+    label("");
+    drawPaletteTools(p);
+    if (p.palette != before) {
+        doc_.beginChange(ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0));
+        std::copy(p.palette.begin(), p.palette.end(), doc_.bank().extras.introPal.begin() + 1);
+    }
+    ui::textWrappedDisabled("Shared by the Intro and Ending rooms: a change here shows in both. It is in bank 0 "
+                            "(tbl_86D5_intro_ending_room_palette); the palette in the room's own data is not used by the game. "
+                            "The characters' colours are in the same table.");
+    if (ImGui::SmallButton("Characters' colours...")) openExtrasWindow(1);
+}
+
 void EditorApp::drawProblems() {
     if (issues_.empty()) return;
     int errors = 0, warnings = 0;
@@ -131,18 +171,22 @@ void EditorApp::drawRoomTab() {
     Room& r = work_;
     ImGui::SeparatorText("Base");
     label("Palette");
-    ImGui::ColorButton("Backdrop (fixed)##bg", ui::nesColor(render_.ok ? render_.ppu.palette[0] : 0x0F),
-                       ImGuiColorEditFlags_NoAlpha, ImVec2(20, 20));
-    for (int i = 0; i < 3; ++i) {
+    if (inCutscene()) {
+        drawCutscenePalette();
+    } else {
+        ImGui::ColorButton("Backdrop (fixed)##bg", ui::nesColor(render_.ok ? render_.ppu.palette[0] : 0x0F),
+                           ImGuiColorEditFlags_NoAlpha, ImVec2(20, 20));
+        for (int i = 0; i < 3; ++i) {
+            ImGui::SameLine();
+            ImGui::PushID(i);
+            ui::nesColorPicker("pal", r.palette[static_cast<std::size_t>(i)]);
+            ImGui::PopID();
+        }
         ImGui::SameLine();
-        ImGui::PushID(i);
-        ui::nesColorPicker("pal", r.palette[static_cast<std::size_t>(i)]);
-        ImGui::PopID();
+        ImGui::TextDisabled("$%02X $%02X $%02X", r.palette[0], r.palette[1], r.palette[2]);
+        label("");
+        drawPaletteTools(r);
     }
-    ImGui::SameLine();
-    ImGui::TextDisabled("$%02X $%02X $%02X", r.palette[0], r.palette[1], r.palette[2]);
-    label("");
-    drawPaletteTools(r);
     label("Size");
     u8 size = r.size;
     if (ui::namedCombo("##size", size, kRoomSizeCount, sizeName, 160)) requestResize(size);
@@ -178,7 +222,7 @@ void EditorApp::drawRoomTab() {
         bool any = false;
         for (int i = 0; i < kExitSideCount; ++i) {
             const Exit& e = r.exits[static_cast<std::size_t>(i)];
-            if (!e.present || e.destination >= RoomBankLayout::kRoomCount || e.destination == current_) continue;
+            if (!e.present || inCutscene() || e.destination >= RoomBankLayout::kRoomCount || e.destination == current_) continue;
             if (!any) {
                 label("Copy from");
                 any = true;
@@ -277,21 +321,26 @@ void EditorApp::drawExitsSection() {
         const bool vertical = side == ExitSide::Hole || side == ExitSide::Ceiling;
         ImGui::PushID(i);
         ImGui::AlignTextToFramePadding();
-        if (ImGui::Checkbox(exitSideName(side), &e.present) && e.present && !vertical)  // bring an old position inside
+        const bool switched = ImGui::Checkbox(exitSideName(side), &e.present);
+        if (switched && e.present && inCutscene()) e.destination = kEndingRoom;  // as the original ones; not used
+        if (switched && e.present && !vertical)  // bring an old position inside
             e.position = static_cast<u8>((std::min(e.position >> 3, kMaxExitZ) << 3) |
                                          std::min(e.position & 7, exitAlongMax(r.size, side)));
         const u8 exitBit = side == ExitSide::NW ? kExitBitNW : side == ExitSide::NE ? kExitBitNE
                          : side == ExitSide::SE ? kExitBitSE : side == ExitSide::SW ? kExitBitSW : 0;
         if (e.present) {
-            ImGui::SameLine(90);
-            ImGui::TextDisabled("to $");
-            ImGui::SameLine(0, 0);
-            ui::hexByte("##dest", e.destination, 30);
-            ImGui::SameLine();
-            if (e.destination < RoomBankLayout::kRoomCount) {
-                if (ImGui::SmallButton("Go")) selectRoom(e.destination);
-            } else if (e.destination == 0xFE) {
-                ImGui::TextDisabled("ending");
+            if (!inCutscene()) {
+                ImGui::SameLine(90);
+                ImGui::TextDisabled("to $");
+                ImGui::SameLine(0, 0);
+                ui::hexByte("##dest", e.destination, 30);
+                ImGui::SameLine();
+                if (e.destination < RoomBankLayout::kRoomCount) {
+                    if (ImGui::SmallButton("Go")) selectRoom(e.destination);
+                } else if (e.destination == kEndingRoom) {
+                    if (ImGui::SmallButton("Ending")) selectRoom(kEndingRoom);
+                    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Entering $FE starts the ending. Opens its room.");
+                }
             }
             if (!vertical) {  // hole/ceiling: the position byte is always $00 and has no effect
                 ImGui::SameLine(220);
@@ -306,9 +355,14 @@ void EditorApp::drawExitsSection() {
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Offset along the wall (0-%d at this room size)", exitAlongMax(r.size, side));
                 if (ch) e.position = static_cast<u8>((z << 3) | off);
             }
-            if (exitBit) drawExitTriggerNote(exitBit);
+            if (exitBit && !inCutscene()) drawExitTriggerNote(exitBit);
         }
         ImGui::PopID();
+    }
+    if (inCutscene()) {
+        ui::textWrappedDisabled("Only how the openings look: nobody leaves through them, so they have no destinations and no "
+                                "key/detonator rules.");
+        return;
     }
     // Teleporter (bank 0 tbl_9564_teleporter_pairs): only shown when the room has a teleporter block.
     if (hasTeleporter()) {
@@ -343,6 +397,14 @@ void EditorApp::drawExitsSection() {
 
 void EditorApp::drawObjectsTab() {
     Room& r = work_;
+    if (inCutscene()) {
+        ui::textWrappedDisabled("No objects here: the game hides a cut-scene room's own objects and adds the characters itself, "
+                                "so objects, object rules and exit rules are not available.");
+        if (const int n = doc_.droppedCutsceneObjects(); n > 0 && current_ == kEndingRoom)
+            ui::textWrappedDisabled("The opened ROM's ending room has %d objects left over from room $E2. The game never shows "
+                                    "them; they are left out (%d bytes less) when you save.", n, n * 5);
+        return;
+    }
     static const char* const kDirNames[] = {"SE (down-right)", "SW (down-left)", "NW (up-left)", "NE (up-right)"};
     int remove = -1;
     for (std::size_t i = 0; i < r.sprites.size(); ++i) {
@@ -577,7 +639,7 @@ void EditorApp::drawSpecialsTab() {
     {
         // Speed: the check for Shadax runs with rendering off below the room and stops at his block.
         const bool testing = specialTestNext_ >= 0;
-        ImGui::BeginDisabled(testing || r.specials.empty() || !renderer_.ready());
+        ImGui::BeginDisabled(testing || r.specials.empty() || !renderer_.ready() || inCutscene());
         if (ImGui::SmallButton(testing ? "Testing..." : "Test in the emulator")) {
             specialTestRoom_ = work_;
             specialTestRoomId_ = current_;

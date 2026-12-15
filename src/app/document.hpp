@@ -86,6 +86,10 @@ public:
     // 3): upgradeExpandedRom() finished it on opening (an unsaved change).
     bool movedTablesOnOpen() const { return movedTablesOnOpen_; }
 
+    // Objects left out of the cut-scene rooms on opening (RoomBank::dropCutsceneObjects). Not an unsaved change by
+    // itself; the next save writes the rooms without them.
+    int droppedCutsceneObjects() const { return droppedCutsceneObjects_; }
+
 private:
     static constexpr std::size_t kMaxUndo = 300;
     bool open_ = false;
@@ -101,6 +105,7 @@ private:
     bool specialTimingPatch_ = false;
     bool upgradedSpecialTimingPatch_ = false;
     bool movedTablesOnOpen_ = false;
+    int droppedCutsceneObjects_ = 0;
 };
 
 }  // namespace sol

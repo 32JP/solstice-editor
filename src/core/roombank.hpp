@@ -21,9 +21,30 @@ struct RoomBankLayout {
     static constexpr u16 kPtrHi = 0x80FD;        // tbl_out_0x01810D_room_data_hi
     static constexpr int kRoomCount = 0xFD;      // room IDs $00-$FC
     static constexpr u16 kRegionStart = 0x8388;  // first room
-    static constexpr u16 kRegionEnd = 0xE56F;    // intro cut-scene room data starts here (fixed address)
+    static constexpr u16 kRegionEnd = 0xE5F2;    // the climber route step's code starts here
+    static constexpr u16 kOriginalIntro = 0xE56F, kOriginalEnding = 0xE588;  // the two cut-scene rooms in the original
     static constexpr std::size_t capacity() { return kRegionEnd - kRegionStart; }  // the first region
 };
+
+// The two cut-scene rooms are edited like rooms, with IDs of their own. They are not in the pointer tables: bank 0
+// sub_A73E_load_intro_room and sub_A749_load_ending_room have their addresses as operands, which the editor rewrites
+// when they move. In the game $FD is no room, and an exit to $FE starts the ending. The game draws them with the
+// palette of GameExtras::introPal, not their own, and puts its own sprites in them.
+constexpr int kIntroRoom = 0xFD, kEndingRoom = 0xFE;
+constexpr int kRoomSlots = RoomBankLayout::kRoomCount + 2;  // the room IDs and the two above
+constexpr bool isCutsceneRoom(int id) { return id == kIntroRoom || id == kEndingRoom; }
+std::string roomName(int id);  // "Room $0E", "Intro", "Ending"
+
+// Where bank 0 has the cut-scene rooms' addresses: the LDA #lo of each loader (LDA #lo, STA $16, LDA #hi, STA $17,
+// JMP), intro first. They are looked for, because other code may have moved them.
+struct CutsceneLoaders {
+    bool found = false;
+    std::array<u16, 2> code{};  // address of the LDA #lo; the #hi operand is 4 bytes after the #lo one
+    std::array<u16, 2> room{};  // the rooms' addresses in bank 3
+};
+CutsceneLoaders cutsceneLoaders(const Rom& rom);
+// Address of a room's data in bank 3 (0 = none).
+u16 roomDataAddress(const Rom& rom, int id);
 
 // The address ranges room data can be in: the region above, and in the expanded ROM also bank 3 $E5F2-$FDFF, freed by
 // moving the climber code and routes to bank 4 and the key/credit pictures to bank 5 (core/expand.hpp).
@@ -47,7 +68,7 @@ using Chunk = std::variant<RoomChunk, RawChunk>;
 struct RoomBank {
     // Unique room bodies. Several IDs may share one (room $A2 aliases room $00 in the original).
     std::vector<Room> rooms;
-    std::array<int, RoomBankLayout::kRoomCount> idToRoom{};
+    std::array<int, kRoomSlots> idToRoom{};  // by room ID, then the intro and the ending
     std::vector<Chunk> layout;
     // Credit checkpoint table (bank 0 tbl_9674_credit_checkpoints), kept with the rooms because it follows them.
     CreditTable credits{};
@@ -70,7 +91,7 @@ struct RoomBank {
     const Room& room(int id) const {
         return rooms[static_cast<std::size_t>(idToRoom[static_cast<std::size_t>(id)])];
     }
-    // IDs that share the same room body as `id` (including itself).
+    // IDs that share the same room body as `id` (including itself). The cut-scene rooms never share one.
     std::vector<int> aliasesOf(int id) const;
 
     // The game tables found in a ROM but not read or written because the code using them is not where the
@@ -81,8 +102,12 @@ struct RoomBank {
     // Drops unreferenced raw chunks (reclaims their bytes on the next encode).
     std::size_t dropRawChunks();
 
+    // Removes the objects of the cut-scene rooms and returns how many there were: the game never shows them (the
+    // original ending has three, left over from room $E2).
+    int dropCutsceneObjects();
+
     // Starts over: every room ID gets its own empty placeholder room, and the routes, exit/object
-    // rules, staff piece checks, gameplay demos and teleporter pairs are cleared (cut-scene rooms are not part of this).
+    // rules, staff piece checks, gameplay demos and teleporter pairs are cleared (the cut-scene rooms are kept).
     void clearAll();
 
     // Bytes needed by the current contents, and the capacity of the region.

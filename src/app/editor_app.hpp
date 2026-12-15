@@ -143,6 +143,9 @@ private:
     double clearPopupTime_ = 0;  // when it opened: Yes unlocks 3 seconds later
     void commitWork();
     void setTool(Tool t);
+    bool inCutscene() const { return isCutsceneRoom(current_); }  // the intro or ending room is open
+    void drawCutsceneNote();     // what is different about them (editor_panels.cpp)
+    void drawCutscenePalette();  // their shared palette
     void refreshRender();
     bool prepareBuiltRom();                    // solves tiles of modified rooms, applies needed fixes
     bool saveRomTo(const std::string& path);  // prepareBuiltRom, then saves
@@ -587,6 +590,7 @@ private:
     const Room& mapRoom(int id) const;             // with the preview of a drag
     const WorldMapRoom* mapShown(int id) const;    // same
     bool mapEdit_ = false;
+    bool mapEditResume_ = false, mapEditResumeAuto_ = false;  // edit mode ended by opening a cut-scene room: it comes back
     bool mapEditAuto_ = false;  // edit mode came from maximizing the map: restoring the map ends it
     int mapEditRoot_ = -1;
     float mapEditLo_ = 0, mapEditHi_ = 0;          // map position in the view's centre at pan 0,0

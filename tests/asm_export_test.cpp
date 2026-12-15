@@ -110,6 +110,33 @@ int main(int argc, char** argv) {
     CHECK(exportToDisassembly(original, work.string(), &again, &err, false, &t));
     CHECK(again.changedFiles.empty());
 
+    // A disassembly exported by an editor that did not edit the intro and ending rooms: they follow the region. The
+    // next export takes them in, and nothing else changes.
+    {
+        const std::string eol = text1.find("\r\n") == std::string::npos ? "\n" : "\r\n";
+        const std::string end = "; @soledit end room_data" + eol, intro = "\ntbl_0x01E57F_intro_cutscene_room_data:";
+        std::string old = text1;
+        const std::size_t e = old.find(end);
+        CHECK(e != std::string::npos);
+        old.erase(e, end.size());
+        const std::size_t at = old.find(intro);
+        CHECK(at != std::string::npos && at < e);
+        old.insert(at + 1, end);
+        std::ofstream(work / "bank_FF.asm", std::ios::binary) << old;
+        CHECK(assemble(work, t) == romBytes(original));
+        CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
+        auto noBlankLines = [](const std::string& text) {
+            std::string out;
+            std::stringstream in(text);
+            for (std::string l; std::getline(in, l);)
+                if (!l.empty() && l != "\r") out += l + "\n";
+            return out;
+        };
+        CHECK(noBlankLines(readFile(work / "bank_FF.asm")) == noBlankLines(text1));
+        CHECK(assemble(work, t) == romBytes(original));
+        std::ofstream(work / "bank_FF.asm", std::ios::binary) << text1;
+    }
+
     // 2. Edited bank: reclaim the unused bytes (every room after $00 moves), give room $A2 its own
     // copy of room $00, add a block to room $01 and an object to room $03.
     RoomBank bank;
@@ -121,12 +148,16 @@ int main(int argc, char** argv) {
     bank.rooms.back().blocks.push_back(NormalBlock{0x00, 0x22, 0, 0x80, {}});
     bank.room(0x01).blocks.push_back(NormalBlock{0x05, 0x11, 0, 0x80, {}});
     if (bank.room(0x03).sprites.size() < 3) bank.room(0x03).sprites.push_back(Sprite{0x0A, 0x44, 0x00, {0x20, 0x0F}});
+    bank.dropCutsceneObjects();  // and the cut-scene rooms, which move too: bank 0 has their addresses
+    bank.room(kIntroRoom).blocks.push_back(NormalBlock{0x05, 0x33, 0, 0x80, {}});
     Rom edited = original;
     CHECK(encodeRoomBank(bank, edited, &err));
     CHECK(romBytes(edited) != romBytes(original));
     AsmExportResult res2;
     CHECK(exportToDisassembly(edited, work.string(), &res2, &err, false, &t));
-    CHECK(res2.changedFiles.size() == 1);
+    CHECK(roomDataAddress(edited, kIntroRoom) != roomDataAddress(original, kIntroRoom));
+    CHECK(res2.changedFiles.size() == 2);  // bank_FF.asm, and the listing bytes of bank_00.asm's operands
+    CHECK(readFile(work / "bank_00.asm").find("LDA #< tbl_0x01E57F_intro_cutscene_room_data") != std::string::npos);
     CHECK(readFile(work / "bank_FF.asm").find("room_data_A2:") != std::string::npos);
     CHECK(assemble(work, t) == romBytes(edited));
 

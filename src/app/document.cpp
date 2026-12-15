@@ -59,6 +59,7 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     }
     RoomBank bank;
     if (!decodeRoomBank(rom, bank, error)) return false;
+    droppedCutsceneObjects_ = bank.dropCutsceneObjects();
     base_ = rom;
     built_ = std::move(rom);
     original_ = bank;
@@ -194,6 +195,14 @@ bool Document::importJson(const std::string& path, std::string* error) {
     }
     try {
         RoomBank b = roomBankFromJson(nlohmann::json::parse(f));
+        for (int id : {kIntroRoom, kEndingRoom}) {  // not in older exports: keep the current ones
+            int& index = b.idToRoom[static_cast<std::size_t>(id)];
+            if (index >= 0) continue;
+            index = static_cast<int>(b.rooms.size());
+            b.rooms.push_back(bank_.room(id));
+            b.layout.emplace_back(RoomChunk{index});
+        }
+        b.dropCutsceneObjects();
         // Older exports: keep the current tables. Also when this ROM's own table was not found (its code
         // moved): it must not be written.
         if (!b.routes.loaded || !bank_.routes.loaded) b.routes = bank_.routes;

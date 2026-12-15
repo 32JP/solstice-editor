@@ -1,5 +1,6 @@
 #include "render/room_renderer.hpp"
 
+#include "core/roombank.hpp"
 #include "core/triggers.hpp"
 
 #include <algorithm>
@@ -107,6 +108,41 @@ unsigned RoomRenderer::conditionalObjectSlots(const std::vector<std::uint8_t>& p
     return m;
 }
 
+namespace {
+// The cut-scene rooms are loaded through a room ID no rule looks at: its pointer leads to them, and their own palette is
+// replaced by the one the cut-scenes use (bank 0 tbl_86D5_intro_ending_room_palette). In the emulator's copy only: the
+// bank 3 bytes changed are returned, so that solved room data can be taken without them.
+int standInForCutscene(std::vector<std::uint8_t>& prg, int roomId, std::vector<std::pair<std::size_t, std::uint8_t>>& replaced) {
+    Rom rom;
+    rom.bytes().assign(Rom::kHeaderSize, 0);
+    rom.bytes().insert(rom.bytes().end(), prg.begin(), prg.end());
+    const u16 addr = roomDataAddress(rom, roomId);
+    if (addr < 0x8000) return -1;
+    const TriggerTables t = readTriggerTables(rom);
+    int id = RoomBankLayout::kRoomCount - 1;
+    auto used = [&](int r) {
+        auto has = [&](const std::vector<TriggerRule>& rules) {
+            return std::any_of(rules.begin(), rules.end(), [&](const TriggerRule& x) { return x.room == r; });
+        };
+        return has(t.exits) || has(t.objects) || t.staff5Room == r || t.staff6Room == r;
+    };
+    while (id > 1 && used(id)) --id;
+    auto put = [&](unsigned a, std::uint8_t v) {
+        const std::size_t at = static_cast<std::size_t>(Rom::kRoomBank) * 0x8000 + (a - 0x8000);
+        replaced.push_back({at, prg[at]});
+        prg[at] = v;
+    };
+    constexpr RomAddr kPlayerPal{0, 0xB7D9}, kCutscenePal{0, 0x86D5};  // the first is written when a room is loaded
+    const std::size_t from = kCutscenePal - 0x8000u, to = kPlayerPal - 0x8000u;
+    for (unsigned k = 0; k < 3; ++k) put(addr + k, prg[from + 1 + k]);
+    prg[to] = prg[from];
+    prg[to + 16] = prg[from + 16];
+    put(static_cast<unsigned>(RoomBankLayout::kPtrLo + id), static_cast<std::uint8_t>(addr & 0xFF));
+    put(static_cast<unsigned>(RoomBankLayout::kPtrHi + id), static_cast<std::uint8_t>(addr >> 8));
+    return id;
+}
+}  // namespace
+
 RoomRender RoomRenderer::render(int roomId, const std::vector<std::uint8_t>& prg, const TileSolve* solve) const {
     if (!showHidden_) return renderImpl(roomId, prg, solve, ObjectMode::Game);
     // Editor view: objects that change state are rendered separately so they can be drawn see-through.
@@ -132,6 +168,12 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
             return out;
         }
         nes.prg() = prg;
+    }
+    const bool cutscene = isCutsceneRoom(roomId);
+    std::vector<std::pair<std::size_t, std::uint8_t>> replaced;
+    if (cutscene && (roomId = standInForCutscene(nes.prg(), roomId, replaced)) < 0) {
+        out.error = "the code that loads the intro and ending rooms was not found";
+        return out;
     }
     nes.poke(kCurrentRoomAddr, static_cast<std::uint8_t>(roomId));
     if (roomId == kStartRoom) {
@@ -250,13 +292,14 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
         const std::size_t b3 = static_cast<std::size_t>(Rom::kRoomBank) * 0x8000;
         std::copy(nes.prg().begin() + static_cast<std::ptrdiff_t>(b3), nes.prg().begin() + static_cast<std::ptrdiff_t>(b3 + 0x8000),
                   out.solvedPrg.begin() + static_cast<std::ptrdiff_t>(b3));
+        for (const auto& [at, was] : replaced) out.solvedPrg[at] = was;
     }
 
     // 2. Run until the screen is switched on; the game places the object sprites in OAM
     //    three frames later, so capture on the fourth frame after the room becomes visible.
     const int kSpriteDelayFrames = 4 + extraFrames_;
     int shown = -1;
-    const bool hidePlayer = hidePlayer_ && roomId != kStartRoom;
+    const bool hidePlayer = cutscene || (hidePlayer_ && roomId != kStartRoom);
     for (int i = 0; i < 120 + extraFrames_; ++i, ++frames) {
         // Shadax is object slot 0: with its ID cleared the game does not draw him (as sub_9E92_remove_object
         // does for hidden objects). Sprite tiles are handed out in drawing order, so blanking

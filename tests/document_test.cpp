@@ -65,7 +65,7 @@ int main(int argc, char** argv) {
         // A 256 KB ROM has 6158 bytes more (bank 3's second room region): nothing to reclaim, and it all fits.
         const bool bigger = d2.bank().capacity > RoomBankLayout::capacity();
         CHECK(bigger ? notice.empty() : !notice.empty());
-        for (int i = 0; i < 20; ++i) d2.bank().room(0x0E).blocks.push_back(b);  // over the 128 KB ROM's capacity
+        for (int i = 0; i < 25; ++i) d2.bank().room(0x0E).blocks.push_back(b);  // over the 128 KB ROM's capacity
         if (bigger) {
             CHECK(d2.rebuild(&err, &notice));
         } else {
@@ -153,7 +153,10 @@ int main(int argc, char** argv) {
         CHECK(before.read(ts.bank, ts.table) == 0xB2);
         CHECK(c3.bank().teleporters.loaded && c3.bank().teleporters.entries.empty());
         for (u16 a = ts.table; a < ts.end; ++a) CHECK(c3.baseRom().read(ts.bank, a) == 0xFF);
-        // Only the known tables change; cut-scene rooms, code and graphics stay.
+        // Only the known tables change (and where bank 0 has the cut-scene rooms' addresses: their data stays, but
+        // moves with the other rooms); code and graphics stay.
+        for (int id : {kIntroRoom, kEndingRoom}) CHECK(c3.bank().room(id) == c2.original().room(id) && c3.bank().room(id) == doc.bank().room(id));
+        const CutsceneLoaders cut = cutsceneLoaders(before);
         const Rom after = c3.baseRom();
         auto in = [](unsigned a, unsigned lo, unsigned hi) { return a >= lo && a < hi; };
         bool other = false;
@@ -161,8 +164,9 @@ int main(int argc, char** argv) {
             for (unsigned a = 0x8000; a < 0x10000; ++a) {
                 if (before.read(b, static_cast<u16>(a)) == after.read(b, static_cast<u16>(a))) continue;
                 const bool ok = b == 0 ? in(a, 0xBAB2, 0xBBA0) || in(a, kTeleporterTable, kTeleporterTableEnd) || in(a, 0x9D42, 0x9D6F) || in(a, 0x9DD3, 0x9DF8) ||
+                                             a == cut.code[0] + 1u || a == cut.code[0] + 5u || a == cut.code[1] + 1u || a == cut.code[1] + 5u ||
                                              a == kStaff5RoomOperand || a == kStaff6RoomOperand
-                                : b == 3 ? in(a, 0x8000, 0xE56F) || in(a, kRoutePtrLo, kRoutePoolEnd)
+                                : b == 3 ? in(a, 0x8000, RoomBankLayout::kRegionEnd) || in(a, kRoutePtrLo, kRoutePoolEnd)
                                          : b == 4 && in(a, 0x8200, 0x8F00);  // the expanded ROM's tables
                 if (!ok) other = true;
             }

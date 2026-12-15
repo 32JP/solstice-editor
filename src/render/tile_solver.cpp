@@ -8,8 +8,7 @@ TileSolveResult solveRoomTiles(const RoomRenderer& renderer, const Rom& base, Ro
     if (!encodeRoomBank(bank, built, &out.error)) return out;
 
     const int b = Rom::kRoomBank;
-    const u16 addr = static_cast<u16>(built.read(b, static_cast<u16>(RoomBankLayout::kPtrLo + id)) |
-                                      (built.read(b, static_cast<u16>(RoomBankLayout::kPtrHi + id)) << 8));
+    const u16 addr = roomDataAddress(built, id);
     Room& room = bank.room(id);
 
     TileSolve solve;
@@ -74,6 +73,7 @@ TileOptimizeResult optimizeRoomTiles(const RoomRenderer& renderer, const Rom& ba
 
     // Accepts `trial` if it builds (fits in the room bank) and needs fewer tiles.
     auto attempt = [&](RoomBank trial, int converted) {
+        if (trial.usedBytes() > trial.capacity) trial.dropRawChunks();  // unused data makes way, as in Document::rebuild
         TileSolveResult r = solveRoomTiles(renderer, base, trial, id);
         if (!r.ok || r.render.blockTilesUsed() >= out.tilesAfter) return false;
         out.improved = true;

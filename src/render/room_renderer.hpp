@@ -84,6 +84,8 @@ public:
     bool ready() const { return ready_; }
 
     // prg: PRG data (without iNES header) to run with; empty = the boot ROM.
+    // roomId can also be a cut-scene room (kIntroRoom, kEndingRoom): drawn with the cut-scenes' palette, without the
+    // sprites the cut-scenes put in it.
     RoomRender render(int roomId, const std::vector<std::uint8_t>& prg = {}) const;
     // Same, solving tile numbers on the way (result in RoomRender::solvedPrg).
     RoomRender render(int roomId, const std::vector<std::uint8_t>& prg, const TileSolve* solve) const;

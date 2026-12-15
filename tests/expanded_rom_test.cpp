@@ -21,6 +21,7 @@
 #include <string>
 
 #include "app/document.hpp"
+#include "ending_objects.hpp"
 #include "core/asm_build.hpp"
 #include "core/asm_export.hpp"
 #include "core/asm_project.hpp"
@@ -370,13 +371,13 @@ int main(int argc, char** argv) {
         CHECK(chrDiff == 0 && vramDiff == 0 && x.ppu().palette == y.ppu().palette);
     }
 
-    // A room in the second region loads the same as in the first: room $10 with one more block. The first region is
-    // full in the original, so it moves to the second (or a piece after it does); with room made in the first region
+    // A room in the second region loads the same as in the first: room $10 with four more blocks. The first region has
+    // 15 bytes free (the ending room's objects, left out), so it moves to the second (or a piece after it does); with room made in the first region
     // (room $11 loses blocks) it stays there. The game draws both the same.
     {
         Document a, b;
         CHECK(a.open(bigPath.string(), &err) && b.open(bigPath.string(), &err));
-        CHECK(a.bank().capacity == 31221 && a.usedBytes() == 25063);
+        CHECK(a.bank().capacity == 31352 && a.usedBytes() == 25194 - 15);
         for (Document* d : {&a, &b}) {
             d->beginChange();
             // Room $10 last in the layout: the first region's end then has exactly its old size free.
@@ -389,8 +390,10 @@ int main(int argc, char** argv) {
             CHECK(it != layout.end());
             if (it != layout.end()) std::rotate(it, it + 1, layout.end());
             NormalBlock nb = d->bank().room(0x10).blocks.front();
-            nb.z = static_cast<u8>(nb.z + 2);
-            d->bank().room(0x10).blocks.push_back(nb);
+            for (int k = 0; k < 4; ++k) {
+                nb.z = static_cast<u8>(nb.z + (k ? 1 : 2));
+                d->bank().room(0x10).blocks.push_back(nb);
+            }
         }
         b.bank().room(0x11).blocks.resize(b.bank().room(0x11).blocks.size() - 4);
         CHECK(a.rebuild(&err, nullptr) && b.rebuild(&err, nullptr));
@@ -419,11 +422,11 @@ int main(int argc, char** argv) {
         CHECK(opened.open(bigPath.string(), &err));
         CHECK(opened.expanded() && !small.expanded());
         CHECK(opened.bank().rooms == small.bank().rooms);
-        CHECK(opened.rebuild(&err, nullptr) && opened.builtRom().bytes() == big.bytes());
+        CHECK(opened.rebuild(&err, nullptr) && opened.builtRom().bytes() == withoutEndingObjects(big).bytes());
 
         CHECK(small.expandRom(&err));
         CHECK(small.expanded() && small.dirty() && !small.canUndo());
-        CHECK(small.builtRom().bytes() == big.bytes());
+        CHECK(small.builtRom().bytes() == withoutEndingObjects(big).bytes());
         CHECK(!small.expandRom(&err));
         // A room edit and the expansion, saved and opened again.
         small.beginChange();

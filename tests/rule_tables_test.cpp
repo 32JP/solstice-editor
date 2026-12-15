@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "app/document.hpp"
+#include "ending_objects.hpp"
 #include "core/asm_export.hpp"
 #include "core/asm_project.hpp"
 #include "core/layout.hpp"
@@ -265,7 +266,7 @@ int main(int argc, char** argv) {
     const TriggerTables before = b.bank().triggers;
     CHECK(before.loaded && before.exits.size() == 17 && before.objects.size() == 12);
     CHECK(before.exits.size() == 17 && before.exits[16] == (TriggerRule{0xFD, 0xD2, 0x00, 0x01}));
-    CHECK(b.builtRom().bytes() == build.rom.bytes());  // unchanged tables are written back as they were
+    CHECK(b.builtRom().bytes() == withoutEndingObjects(build.rom).bytes());  // unchanged tables are written back as they were
 
     // The last exit rule hides an exit; a room without rules after it keeps its exits.
     b.beginChange();

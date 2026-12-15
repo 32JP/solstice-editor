@@ -7,6 +7,7 @@
 #include <string>
 
 #include "app/document.hpp"
+#include "ending_objects.hpp"
 #include "core/layout.hpp"
 
 using namespace sol;
@@ -96,7 +97,7 @@ int main(int argc, char** argv) {
 
         // Unchanged: byte for byte.
         CHECK(doc.rebuild(&err, &notice));
-        CHECK(doc.builtRom().bytes() == moved.bytes());
+        CHECK(doc.builtRom().bytes() == withoutEndingObjects(moved).bytes());
 
         // A room edit that would update the credit checkpoints in the original game leaves bank 0 alone here.
         CHECK(moveFirstCredit(doc));
@@ -121,7 +122,7 @@ int main(int argc, char** argv) {
         CHECK(doc.bank().creditsLoaded);
         CHECK(doc.bank().credits == expected);
         CHECK(doc.rebuild(&err, &notice));
-        CHECK(doc.builtRom().bytes() == moved.bytes());
+        CHECK(doc.builtRom().bytes() == withoutEndingObjects(moved).bytes());
         clearLayout();
     }
 
@@ -134,7 +135,7 @@ int main(int argc, char** argv) {
         CHECK(!doc.bank().routes.loaded);
         CHECK(contains(doc.bank().tablesNotFound(), "climber routes"));
         CHECK(doc.rebuild(&err, &notice));
-        CHECK(doc.builtRom().bytes() == r.bytes());
+        CHECK(doc.builtRom().bytes() == withoutEndingObjects(r).bytes());
     }
 
     // --- the intro room (where the room region ends) moved: refused, with a pointer to the disassembly ---
