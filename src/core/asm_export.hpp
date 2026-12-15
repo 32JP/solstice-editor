@@ -44,6 +44,11 @@ struct AsmExportResult {
 bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult* result, std::string* error,
                          bool dryRun = false, const AsmTools* tools = nullptr);
 
+// Whether the disassembly in `dir` can build the editor's 256 KB ROM: it has the EXPANDED_ROM switch, bank 4's
+// tables and the second room data region (_misc/documentation/expanded rom.txt). Otherwise `why` says what is
+// missing. Only file contents are checked; nothing is assembled.
+bool asmSupportsExpandedRom(const std::string& dir, std::string* why);
+
 // --- Lower-level helpers (used by the tests) ---
 
 // Number of bytes a line of asm assembles to (after the listing prefix is removed). Labels found

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <functional>
 #include <iterator>
@@ -249,9 +250,13 @@ std::vector<LineLayout> layoutLines(const AsmFile& f, int bank, const std::strin
     const std::string expandedBlock = std::string(kBeginMarker) + "fix_expanded_";
     std::vector<char> inactive(f.lines.size(), 0);
     for (std::size_t i = 0; i < f.lines.size(); ++i) {
-        if (trim(f.lines[i]).rfind(expandedBlock, 0) != 0) continue;
+        const std::string head = trim(f.lines[i]);
+        if (head.rfind(expandedBlock, 0) != 0) continue;
+        // Its end marker ("; @soledit end fix_expanded_6"): the block can hold other regions' markers.
+        const std::string name = head.substr(std::strlen(kBeginMarker), head.find(' ', std::strlen(kBeginMarker)) - std::strlen(kBeginMarker));
+        const std::string end = std::string(kEndMarker) + name;
         int part = 0;  // 1: the .if branch, 2: the .else branch
-        for (std::size_t j = i + 1; j < f.lines.size() && trim(f.lines[j]).rfind(kEndMarker, 0) != 0; ++j) {
+        for (std::size_t j = i + 1; j < f.lines.size() && trim(f.lines[j]) != end; ++j) {
             std::string d = trim(stripComment(f.lines[j]));
             std::transform(d.begin(), d.end(), d.begin(), [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
             if (d.rfind(".if", 0) == 0) part = 1;
@@ -742,18 +747,21 @@ struct RegionDef {
     Generator gen;
 };
 
-// `rom`'s regions: bank 4's tables too when it is the expanded ROM (its bank 3 routes stay a region: the copy
-// nothing reads, written as it is).
+// `rom`'s regions. In the expanded ROM bank 3's climber routes are gone (that region is in the inactive half of
+// fix_expanded_6): its second room data region and bank 4's tables instead.
 std::vector<RegionDef> regionDefs(const Rom* rom = nullptr) {
     using L = RoomBankLayout;
     std::vector<RegionDef> out = {
         {{"room_pointers", "bank_FF.asm", 3, L::kPtrLo, static_cast<u16>(L::kPtrHi + L::kRoomCount)}, genRoomPointers},
         {{"room_data", "bank_FF.asm", 3, L::kRegionStart, L::kRegionEnd}, genRoomData},
-        {{"climber_routes", "bank_FF.asm", 3, kRoutePtrLo, kRoutePoolEnd}, genClimberRoutes},
     };
-    if (rom && tablesInBank4(*rom))
+    if (rom && tablesInBank4(*rom)) {
+        out.push_back({{"room_data_2", "bank_FF.asm", 3, kRoomRegion2Start, kRoomRegion2End}, genRoomData});
         out.push_back({{"bank4_tables", "bank_04.asm", kTablesBank, addrOf(kTablesBank, kBank4TablesStart), endOf(kTablesBank, kBank4TablesEnd)},
                        genBank4Tables});
+    } else {
+        out.push_back({{"climber_routes", "bank_FF.asm", 3, kRoutePtrLo, kRoutePoolEnd}, genClimberRoutes});
+    }
     return out;
 }
 
@@ -776,7 +784,9 @@ GenContext makeContext(const Rom& rom) {
     for (int id = 0; id < L::kRoomCount; ++id) {
         const u16 a = static_cast<u16>(rom.read(3, static_cast<u16>(L::kPtrLo + id)) |
                                        (rom.read(3, static_cast<u16>(L::kPtrHi + id)) << 8));
-        if (a < L::kRegionStart || a >= L::kRegionEnd) continue;
+        bool inside = false;
+        for (const auto& r : roomRegions(rom)) inside = inside || (a >= r.start && a < r.end);
+        if (!inside) continue;
         if (!c.roomLabels.count(a)) c.roomLabels[a] = "room_data_" + id2(static_cast<unsigned>(id));
         c.roomIds[a].push_back(id);
     }
@@ -1104,7 +1114,28 @@ std::string where(long off) {
            hx4(static_cast<unsigned>(0x8000 + rel % static_cast<long>(Rom::kBankSize)));
 }
 
+std::string readText(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
 }  // namespace
+
+bool asmSupportsExpandedRom(const std::string& dir, std::string* why) {
+    const std::string base = dir.empty() || dir.back() == '/' || dir.back() == '\\' ? dir : dir + "/";
+    auto fail = [&](const char* text) {
+        if (why) *why = text;
+        return false;
+    };
+    if (asmExpandedSwitch(readText(base + "bank_val.inc")) < 0)
+        return fail("this disassembly is older than the 256 KB support (bank_val.inc has no EXPANDED_ROM switch)");
+    // Phase 2 put the tables in bank 4, phase 3 the second room data region in bank 3 (expanded rom.txt).
+    if (readText(base + "bank_04.asm").find("; @soledit begin bank4_tables") == std::string::npos ||
+        readText(base + "bank_FF.asm").find("; @soledit begin room_data_2") == std::string::npos)
+        return fail("this disassembly's 256 KB support is from an earlier version than this editor's (bank_04.asm has "
+                    "no bank4_tables region or bank_FF.asm no room_data_2 region)");
+    return true;
+}
 
 bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult* result, std::string* error,
                          bool dryRun, const AsmTools* toolsIn) {
@@ -1112,6 +1143,14 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
     AsmExportResult& res = result ? *result : local;
     res = {};
     const std::string base = dir.empty() || dir.back() == '/' || dir.back() == '\\' ? dir : dir + "/";
+    if (rom.expanded()) {
+        std::string why;
+        if (!asmSupportsExpandedRom(dir, &why)) {
+            if (error) *error = "the ROM is 256 KB, and " + why + ". Save ROM As still saves the ROM; to keep the "
+                                "edits in a disassembly, use one as new as this editor";
+            return false;
+        }
+    }
     GenContext ctx = makeContext(rom);
     ctx.notes = loadRoomNotes(base);
 
@@ -1133,11 +1172,6 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         {
             std::ifstream in(base + "bank_val.inc", std::ios::binary);
             val.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-        }
-        if (asmExpandedSwitch(val) < 0) {
-            if (error) *error = "the ROM is 256 KB, and this disassembly cannot build one (bank_val.inc has no EXPANDED_ROM "
-                                "switch: it is older than the 256 KB support)";
-            return false;
         }
         if (!work.writeFile("bank_val.inc", setAsmExpandedSwitch(val, true), error)) return false;
         if (!work.assemble(tools, was, &why)) {

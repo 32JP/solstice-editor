@@ -91,7 +91,7 @@ int cmdRoundtrip(const char* path, bool compact) {
     for (int id = 0; id < RoomBankLayout::kRoomCount; ++id)
         if (again.room(id) != bank.room(id)) return fail("room " + std::to_string(id) + " changed after compaction");
     std::printf("OK: compacted, freed %zu bytes; %zu / %zu bytes used (%zu free)\n", freed, bank.usedBytes(),
-                RoomBankLayout::capacity(), RoomBankLayout::capacity() - bank.usedBytes());
+                bank.capacity, bank.capacity - bank.usedBytes());
     return 0;
 }
 
@@ -139,7 +139,7 @@ int cmdStats(const char* path) {
             std::printf("unreferenced data: %zu bytes at $%04X\n", r->bytes.size(), r->originalAddr);
         }
     std::printf("unique rooms: %zu, used %zu / %zu bytes (%zu in unreferenced data)\n", bank.rooms.size(),
-                bank.usedBytes(), RoomBankLayout::capacity(), raw);
+                bank.usedBytes(), bank.capacity, raw);
     for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
         auto al = bank.aliasesOf(id);
         if (al.size() > 1 && al.front() == id) {

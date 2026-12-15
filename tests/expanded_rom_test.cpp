@@ -1,6 +1,8 @@
 // The expanded 256 KB ROM (_misc/documentation/expanded rom.txt):
-//   - expandRom() gives the bytes the disassembly builds with EXPANDED_ROM = 1 (tables and their code in bank 4),
-//     and only once; a 256 KB ROM from before the tables moved is upgraded when opened;
+//   - expandRom() gives the bytes the disassembly builds with EXPANDED_ROM = 1 (tables and their code in bank 4, the
+//     key and credit pictures in bank 5, a second room data region in bank 3), and only once; 256 KB ROMs saved by
+//     earlier editors (tables not moved yet, or pictures not moved yet) are upgraded when opened;
+//   - the pictures draw the same; a room placed in the second region loads the same as in the first;
 //   - the tables read the same from bank 4, with more room;
 //   - the game plays the same on it, tick for tick (the emulator powers up in the last bank, bank 7), and uses
 //     tables longer than the original game's: a 63rd exit and object rule, a 31st teleporter pair, demo input far
@@ -25,7 +27,9 @@
 #include "core/climber_routes.hpp"
 #include "core/demos.hpp"
 #include "core/expand.hpp"
+#include "core/roombank.hpp"
 #include "core/teleporters.hpp"
+#include "render/room_renderer.hpp"
 #include "core/triggers.hpp"
 #include "emu/nes.hpp"
 
@@ -185,10 +189,15 @@ int main(int argc, char** argv) {
     }
     CHECK(big.read(0, 0xFFC9) == 4 && big.read(0, 0xFFF0) == 4);  // the climber step and con_bsw_bank_4 map bank 4
     for (int b = 5; b < 8; ++b) {
-        bool free = true;
-        for (unsigned a = 0x8000; a < kExpandedFreeEnd; ++a) free &= big.read(b, static_cast<u16>(a)) == 0xFF;
-        CHECK(free);
+        bool free = true, pictures = true;
+        for (unsigned a = 0x8000; a < kExpandedFreeEnd; ++a) {
+            if (b == kPicturesBank && a >= kPicturesStart) pictures &= big.read(b, static_cast<u16>(a)) == original.read(3, static_cast<u16>(a));
+            else free &= big.read(b, static_cast<u16>(a)) == 0xFF;
+        }
+        CHECK(free && pictures);
     }
+    for (unsigned a = kRoomRegion2Start; a < kRoomRegion2End; ++a) CHECK(big.read(3, static_cast<u16>(a)) == 0xFF);
+    CHECK(big.read(2, 0xA5AD) == kPicturesBank);  // LDA #bank for the picture loader
     // Banks 0-3 changed only where the moved code was (its old tables stay, as copies nothing reads).
     for (std::size_t i = Rom::kHeaderSize; i < original.bytes().size(); ++i) {
         if (big.bytes()[i] == original.bytes()[i]) continue;
@@ -196,7 +205,8 @@ int main(int argc, char** argv) {
         const unsigned a = 0x8000 + (i - Rom::kHeaderSize) % Rom::kBankSize;
         const bool known = (b == 0 && ((a >= 0x951F && a < 0x9564) || (a >= 0x9CE4 && a < 0x9D42) || (a >= 0x9D6F && a < 0x9DD3) ||
                                        (a >= 0xBA8F && a < 0xBAB2) || (a >= 0xBBE2 && a < 0xBC07))) ||
-                           (b == 3 && a >= 0xE5F2 && a < 0xE648) || a == 0xFFC9 || a == 0xFFCA || a == 0xFFCB || (a >= 0xFFF0 && a < 0xFFF3);
+                           (b == 2 && a == 0xA5AD) || (b == 3 && a >= kRoomRegion2Start && a < kRoomRegion2End) || a == 0xFFC9 ||
+                           a == 0xFFCA || a == 0xFFCB || (a >= 0xFFF0 && a < 0xFFF3);
         if (!known) std::fprintf(stderr, "unexpected change in bank %d $%04X\n", b, a);
         CHECK(known);
     }
@@ -215,15 +225,33 @@ int main(int argc, char** argv) {
         CHECK(r1.loaded && r1 == r0 && r1.poolSize == 428);
         CHECK(triggerSites(big).bank == 4 && teleporterSite(big).bank == 4 && demoSites(big).bank == 4 && routeSites(big).bank == 4);
     }
-    // A 256 KB ROM from before the tables moved (only banks 4-7 added): upgraded the same way.
+    // 256 KB ROMs saved by earlier editors: tables in bank 4 but the pictures in bank 3 (phase 2), and only banks 4-7
+    // added (phase 1). Both are upgraded to the same bytes.
+    {
+        Rom v1 = big;
+        v1.write(2, 0xA5AD, 3);
+        for (unsigned a = 0xE648; a < kRoomRegion2End; ++a) v1.write(3, static_cast<u16>(a), original.read(3, static_cast<u16>(a)));
+        for (unsigned a = kPicturesStart; a < kPicturesEnd; ++a) v1.write(kPicturesBank, static_cast<u16>(a), 0xFF);
+        CHECK(!tablesInBank4(v1) && patchState(v1, expandedCodePatchV1()) == PatchState::Applied);
+        Rom up = v1;
+        CHECK(upgradeExpandedRom(up, &err) && up.bytes() == big.bytes());
+        const fs::path v1Path = work / "v1_256.nes";
+        CHECK(v1.save(v1Path.string(), &err));
+        Document d;
+        CHECK(d.open(v1Path.string(), &err) && d.movedTablesOnOpen() && d.dirty() && d.baseRom().bytes() == big.bytes());
+    }
     {
         Rom plain = big;
-        CHECK(revertPatch(plain, expandedCodePatch()));
+        plain.write(2, 0xA5AD, 3);
+        for (unsigned a = kPicturesStart; a < kPicturesEnd; ++a) plain.write(kPicturesBank, static_cast<u16>(a), 0xFF);
+        for (unsigned a = kRoomRegion2Start; a < kRoomRegion2End; ++a) plain.write(3, static_cast<u16>(a), original.read(3, static_cast<u16>(a)));
+        CHECK(revertPatch(plain, expandedCodePatchV1()));
         for (unsigned a = kBank4TablesStart; a < kBank4TablesEnd; ++a) plain.write(4, static_cast<u16>(a), 0xFF);
         CHECK(plain.expanded() && !tablesInBank4(plain));
+        for (unsigned a = 0x8000; a < kExpandedFreeEnd; ++a) CHECK(plain.read(4, static_cast<u16>(a)) == 0xFF);
         Rom up = plain;
-        CHECK(moveTablesToBank4(up, &err) && up.bytes() == big.bytes());
-        CHECK(!moveTablesToBank4(up, &err));
+        CHECK(upgradeExpandedRom(up, &err) && up.bytes() == big.bytes());
+        CHECK(!upgradeExpandedRom(up, &err));
         const fs::path plainPath = work / "plain256.nes";
         CHECK(plain.save(plainPath.string(), &err));
         Document d;
@@ -310,6 +338,77 @@ int main(int argc, char** argv) {
             n.poke(0x4E, 0x8C);
             const Call dc = call(n, 0xBBE2, kRoom, 0);
             CHECK(dc.returned && dc.ram[0x07A3] == 0x01 && dc.ram[0x07A4] == 0x5A && dc.ram[0x4D] == 0x02 && dc.ram[0x4E] == 0x8C);
+        }
+    }
+
+    // The key and credit pictures draw the same: bank 2's loader (con_bsw_draw_item_picture) reads bank 5 now.
+    for (u8 item : {u8{0x01}, u8{0x16}}) {  // a key picture, a credit picture
+        emu::Nes x, y;
+        CHECK(boot(original, x) && boot(big, y));
+        for (emu::Nes* n : {&x, &y}) {
+            // $6010: LDA #item / JSR $FE26 / .byte con_bsw_draw_item_picture / JMP $6000 (stop)
+            std::vector<u8> code(0x20, 0xEA);
+            code[0] = 0x4C, code[1] = 0x00, code[2] = 0x60;
+            const u8 stub[] = {0xA9, item, 0x20, 0x26, 0xFE, 0x4B, 0x4C, 0x00, 0x60};
+            std::copy(std::begin(stub), std::end(stub), code.begin() + 0x10);
+            n->setExtraRom(code);
+            n->ppu().ctrl = static_cast<u8>(n->ppu().ctrl & 0x7F);
+            n->cpu().pc = 0x6010;
+            n->clearBreakpoint();
+            n->addBreakpoint(-1, kSentinel);
+            for (int f = 0; f < 30 && !n->breakpointHit(); ++f) n->runFrame();
+            CHECK(n->breakpointHit());
+        }
+        // CHR $1031 is one byte of garbage tiles that bank 2's con_bsw_17 copies from its own code ($A57C-$B57B) at the
+        // title: it is the picture loader's bank number ($A5AD), 3 or 5. It is overwritten before it is ever shown.
+        auto chrX = x.ppu().chr, chrY = y.ppu().chr;
+        chrX[0x1031] = chrY[0x1031] = 0;
+        int chrDiff = 0, vramDiff = 0;
+        for (std::size_t i = 0; i < chrX.size(); ++i) chrDiff += chrX[i] != chrY[i];
+        for (std::size_t i = 0; i < x.ppu().vram.size(); ++i) vramDiff += x.ppu().vram[i] != y.ppu().vram[i];
+        if (chrDiff || vramDiff) std::fprintf(stderr, "picture %02X: %d CHR and %d VRAM bytes differ\n", item, chrDiff, vramDiff);
+        CHECK(chrDiff == 0 && vramDiff == 0 && x.ppu().palette == y.ppu().palette);
+    }
+
+    // A room in the second region loads the same as in the first: room $10 with one more block. The first region is
+    // full in the original, so it moves to the second (or a piece after it does); with room made in the first region
+    // (room $11 loses blocks) it stays there. The game draws both the same.
+    {
+        Document a, b;
+        CHECK(a.open(bigPath.string(), &err) && b.open(bigPath.string(), &err));
+        CHECK(a.bank().capacity == 31221 && a.usedBytes() == 25063);
+        for (Document* d : {&a, &b}) {
+            d->beginChange();
+            // Room $10 last in the layout: the first region's end then has exactly its old size free.
+            auto& layout = d->bank().layout;
+            const int index = d->bank().idToRoom[0x10];
+            const auto it = std::find_if(layout.begin(), layout.end(), [&](const Chunk& c) {
+                const auto* rc = std::get_if<RoomChunk>(&c);
+                return rc && rc->roomIndex == index;
+            });
+            CHECK(it != layout.end());
+            if (it != layout.end()) std::rotate(it, it + 1, layout.end());
+            NormalBlock nb = d->bank().room(0x10).blocks.front();
+            nb.z = static_cast<u8>(nb.z + 2);
+            d->bank().room(0x10).blocks.push_back(nb);
+        }
+        b.bank().room(0x11).blocks.resize(b.bank().room(0x11).blocks.size() - 4);
+        CHECK(a.rebuild(&err, nullptr) && b.rebuild(&err, nullptr));
+        auto ptr = [](const Rom& r, int id) {
+            return static_cast<u16>(r.read(3, static_cast<u16>(RoomBankLayout::kPtrLo + id)) | (r.read(3, static_cast<u16>(RoomBankLayout::kPtrHi + id)) << 8));
+        };
+        CHECK(ptr(a.builtRom(), 0x10) == kRoomRegion2Start && ptr(b.builtRom(), 0x10) < RoomBankLayout::kRegionEnd);
+        RoomBank again;
+        const bool decoded = decodeRoomBank(a.builtRom(), again, &err);
+        if (!decoded) std::fprintf(stderr, "decode: %s\n", err.c_str());
+        CHECK(decoded && again.room(0x10) == a.bank().room(0x10));
+        RoomRenderer ra, rb;
+        CHECK(ra.init(a.builtRom().bytes(), &err) && rb.init(b.builtRom().bytes(), &err));
+        for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) {
+            if (ptr(a.builtRom(), id) < kRoomRegion2Start) continue;
+            const RoomRender x = ra.render(id, a.builtPrg()), y = rb.render(id, b.builtPrg());
+            if (!(x.ok && y.ok && x.image == y.image)) std::fprintf(stderr, "room $%02X in the second region renders differently\n", id);
+            CHECK(x.ok && y.ok && x.image == y.image);
         }
     }
 

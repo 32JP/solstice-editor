@@ -105,8 +105,8 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
     selectRoom(0, false);
     setStatus("Opened " + path);
     if (doc_.movedTablesOnOpen())
-        setStatus("Opened " + path + ". Its tables (key/detonator rules, teleporters, demos, climber routes) were moved to bank 4, "
-                  "as 256 KB ROMs have them now: save to keep the change.");
+        setStatus("Opened " + path + ". It was made 256 KB by an earlier version of the editor: its tables are now in bank 4 and the "
+                  "key/credit pictures in bank 5, which gives bank 3 more room for rooms. Save to keep the change.");
     if (doc_.upgradedSpecialTimingPatch())
         setStatus("Opened " + path + ". It has the first version of the special-timing fix, which breaks detonators "
                   "on real hardware: replaced with the fixed version, save to write it.");
@@ -797,10 +797,30 @@ void EditorApp::drawMenuBar() {
             ImGui::SetTooltip("A PNG of every room, laid out the way the exits link them (an \"exploded\" map of the game).");
         ImGui::Separator();
         if (ImGui::MenuItem("Clear all room data...", nullptr, false, loaded_)) openClearPopup_ = true;
-        if (ImGui::MenuItem("Expand ROM to 256 KB...", nullptr, false, loaded_ && !doc_.expanded())) openExpandPopup_ = true;
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(doc_.expanded() ? "This ROM is already 256 KB."
-                                              : "Adds 4 more 32 KB banks of free space (mapper 7 stays). One-way.");
+        // A disassembly folder must be able to build the 256 KB ROM, or Save to disassembly would fail after the
+        // edits. Checked when the menu opens (the files can change while the editor runs).
+        if (ImGui::IsWindowAppearing()) {
+            expandBlockedWhy_.clear();
+            if (!projectDir_.empty() && !doc_.expanded()) asmSupportsExpandedRom(projectDir_, &expandBlockedWhy_);
+        }
+        const bool expandBlocked = !expandBlockedWhy_.empty();
+        if (ImGui::MenuItem("Expand ROM to 256 KB...", nullptr, false, loaded_ && !doc_.expanded() && !expandBlocked))
+            openExpandPopup_ = true;
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled)) {
+            if (doc_.expanded()) {
+                ImGui::SetTooltip("This ROM is already 256 KB.");
+            } else if (expandBlocked) {
+                ImGui::BeginTooltip();
+                ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30);
+                ImGui::TextUnformatted(("Cannot expand here: " + expandBlockedWhy_ +
+                                        ". Use a disassembly as new as this editor, or open the ROM file instead.")
+                                           .c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::EndTooltip();
+            } else {
+                ImGui::SetTooltip("Adds 4 more 32 KB banks of free space (mapper 7 stays). One-way.");
+            }
+        }
         ImGui::Separator();
         if (ImGui::MenuItem("Quit", "Ctrl+Q")) requestQuit();
         ImGui::EndMenu();
@@ -1140,6 +1160,10 @@ void EditorApp::drawClearPopup() {
 void EditorApp::expandRom() {
     commitWork();
     std::string err;
+    if (!projectDir_.empty() && !doc_.expanded() && !asmSupportsExpandedRom(projectDir_, &err)) {
+        setStatus("Cannot expand the ROM: " + err + ", so Save to disassembly could not keep it.", true);
+        return;
+    }
     if (!doc_.expandRom(&err)) {
         setStatus("Cannot expand the ROM: " + err, true);
         return;
@@ -1177,7 +1201,8 @@ void EditorApp::drawExpandPopup() {
     if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::PushTextWrapPos(500);
     ImGui::TextUnformatted("The ROM gets 4 more 32 KB banks (banks 4-7; still mapper 7). The key/detonator rules, teleporters, "
-                           "gameplay demos and climber routes move to bank 4 and get much more room. The game plays as before, "
+                           "gameplay demos and climber routes move to bank 4 and get much more room, and room data gets about "
+                           "6 KB more (25%). The game plays as before, "
                            "but room changes take slightly longer (most noticeable with teleporters).");
     ImGui::Spacing();
     ImGui::TextColored(ImVec4(1, 0.4f, 0.35f, 1), "This is one-way: the editor never makes the ROM 128 KB again, and undo "
@@ -1691,7 +1716,7 @@ std::vector<EditorApp::StatusPiece> EditorApp::statusPieces() const {
     const ImVec4 dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
     std::vector<StatusPiece> out;
     char buf[160];
-    const std::size_t used = doc_.usedBytes(), cap = RoomBankLayout::capacity();
+    const std::size_t used = doc_.usedBytes(), cap = doc_.bank().capacity;
     const bool over = used > cap;
     std::snprintf(buf, sizeof buf, "Room data %zu / %zu bytes (%s%zd)", used, cap, over ? "over by " : "free ",
                   over ? static_cast<std::ptrdiff_t>(used - cap) : static_cast<std::ptrdiff_t>(cap - used));

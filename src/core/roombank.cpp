@@ -4,6 +4,8 @@
 #include <cstdio>
 #include <map>
 
+#include "core/expand.hpp"
+
 namespace sol {
 
 namespace {
@@ -87,6 +89,18 @@ std::vector<std::string> RoomBank::tablesNotFound() const {
     return out;
 }
 
+std::vector<RoomRegion> roomRegions(const Rom& rom) {
+    std::vector<RoomRegion> out = {{RoomBankLayout::kRegionStart, RoomBankLayout::kRegionEnd}};
+    if (tablesInBank4(rom)) out.push_back({kRoomRegion2Start, kRoomRegion2End});
+    return out;
+}
+
+std::size_t roomDataCapacity(const Rom& rom) {
+    std::size_t n = 0;
+    for (const auto& r : roomRegions(rom)) n += r.size();
+    return n;
+}
+
 bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     using L = RoomBankLayout;
     const int bank = Rom::kRoomBank;
@@ -128,49 +142,63 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
         }
     }
 
+    const std::vector<RoomRegion> regions = roomRegions(rom);
     std::array<u16, L::kRoomCount> ptr{};
     std::map<u16, int> addrToIndex;  // sorted by address
     for (int i = 0; i < L::kRoomCount; ++i) {
         ptr[static_cast<std::size_t>(i)] = static_cast<u16>(rom.read(bank, static_cast<u16>(L::kPtrLo + i)) |
                                                             (rom.read(bank, static_cast<u16>(L::kPtrHi + i)) << 8));
         const u16 p = ptr[static_cast<std::size_t>(i)];
-        if (p < L::kRegionStart || p >= L::kRegionEnd) {
+        bool inside = false;
+        for (const auto& r : regions) inside = inside || (p >= r.start && p < r.end);
+        if (!inside) {
             if (error) *error = "room pointer " + std::to_string(i) + " = " + hex4(p) + " outside room region";
             return false;
         }
         addrToIndex.emplace(p, 0);
     }
 
-    u16 cursor = L::kRegionStart;
-    for (auto& [addr, index] : addrToIndex) {
-        if (addr < cursor) {
-            if (error) *error = "overlapping room data at " + hex4(addr);
+    // Each region in address order: rooms, the bytes between them, and its rest. The first region's rest is kept
+    // (byte for byte, as before there was a second); the second's only when it is not all $FF.
+    for (std::size_t ri = 0; ri < regions.size(); ++ri) {
+        const RoomRegion& reg = regions[ri];
+        u16 cursor = reg.start;
+        for (auto it = addrToIndex.lower_bound(reg.start); it != addrToIndex.end() && it->first < reg.end; ++it) {
+            const u16 addr = it->first;
+            if (addr < cursor) {
+                if (error) *error = "overlapping room data at " + hex4(addr);
+                return false;
+            }
+            if (addr > cursor) {
+                RawChunk raw;
+                raw.originalAddr = cursor;
+                for (u16 a = cursor; a < addr; ++a) raw.bytes.push_back(rom.read(bank, a));
+                out.layout.emplace_back(std::move(raw));
+            }
+            u16 end = 0;
+            auto room = decodeRoom(rom, bank, addr, &end, error);
+            if (!room) return false;
+            it->second = static_cast<int>(out.rooms.size());
+            out.rooms.push_back(std::move(*room));
+            out.layout.emplace_back(RoomChunk{it->second});
+            cursor = end;
+        }
+        if (cursor > reg.end) {
+            if (error) *error = "last room runs past region end (" + hex4(cursor) + ")";
             return false;
         }
-        if (addr > cursor) {
+        if (cursor < reg.end) {
             RawChunk raw;
             raw.originalAddr = cursor;
-            for (u16 a = cursor; a < addr; ++a) raw.bytes.push_back(rom.read(bank, a));
-            out.layout.emplace_back(std::move(raw));
+            bool allFF = true;
+            for (u16 a = cursor; a < reg.end; ++a) {
+                raw.bytes.push_back(rom.read(bank, a));
+                allFF = allFF && raw.bytes.back() == 0xFF;
+            }
+            if (ri == 0 || !allFF) out.layout.emplace_back(std::move(raw));
         }
-        u16 end = 0;
-        auto room = decodeRoom(rom, bank, addr, &end, error);
-        if (!room) return false;
-        index = static_cast<int>(out.rooms.size());
-        out.rooms.push_back(std::move(*room));
-        out.layout.emplace_back(RoomChunk{index});
-        cursor = end;
     }
-    if (cursor > L::kRegionEnd) {
-        if (error) *error = "last room runs past region end (" + hex4(cursor) + ")";
-        return false;
-    }
-    if (cursor < L::kRegionEnd) {
-        RawChunk raw;
-        raw.originalAddr = cursor;
-        for (u16 a = cursor; a < L::kRegionEnd; ++a) raw.bytes.push_back(rom.read(bank, a));
-        out.layout.emplace_back(std::move(raw));
-    }
+    out.capacity = roomDataCapacity(rom);
     for (int i = 0; i < L::kRoomCount; ++i)
         out.idToRoom[static_cast<std::size_t>(i)] = addrToIndex.at(ptr[static_cast<std::size_t>(i)]);
     out.creditsLoaded = creditTableFound(rom);
@@ -188,23 +216,26 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
     using L = RoomBankLayout;
     const int b = Rom::kRoomBank;
 
-    std::vector<u8> blob;
+    // Each piece into the first region with room for it.
+    const std::vector<RoomRegion> regions = roomRegions(rom);
+    std::vector<std::vector<u8>> blob(regions.size());
     std::vector<long> roomAddr(bank.rooms.size(), -1);
     for (const auto& c : bank.layout) {
-        if (auto* rc = std::get_if<RoomChunk>(&c)) {
-            roomAddr[static_cast<std::size_t>(rc->roomIndex)] = static_cast<long>(L::kRegionStart + blob.size());
-            auto bytes = encodeRoom(bank.rooms[static_cast<std::size_t>(rc->roomIndex)]);
-            blob.insert(blob.end(), bytes.begin(), bytes.end());
-        } else {
-            const auto& raw = std::get<RawChunk>(c).bytes;
-            blob.insert(blob.end(), raw.begin(), raw.end());
+        const RoomChunk* rc = std::get_if<RoomChunk>(&c);
+        const std::vector<u8> bytes = rc ? encodeRoom(bank.rooms[static_cast<std::size_t>(rc->roomIndex)]) : std::get<RawChunk>(c).bytes;
+        std::size_t ri = 0;
+        while (ri < regions.size() && blob[ri].size() + bytes.size() > regions[ri].size()) ++ri;
+        if (ri == regions.size()) {
+            if (error) {
+                const std::size_t cap = roomDataCapacity(rom), used = bank.usedBytes();
+                *error = used > cap ? "room data needs " + std::to_string(used) + " bytes but only " + std::to_string(cap) + " are available"
+                                    : "room data does not fit: " + std::to_string(cap - used) +
+                                          " bytes are free, but split between the room data regions";
+            }
+            return false;
         }
-    }
-    if (blob.size() > L::capacity()) {
-        if (error)
-            *error = "room data needs " + std::to_string(blob.size()) + " bytes but only " +
-                     std::to_string(L::capacity()) + " are available";
-        return false;
+        if (rc) roomAddr[static_cast<std::size_t>(rc->roomIndex)] = static_cast<long>(regions[ri].start + blob[ri].size());
+        blob[ri].insert(blob[ri].end(), bytes.begin(), bytes.end());
     }
     for (int i = 0; i < L::kRoomCount; ++i) {
         const long a = roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])];
@@ -229,8 +260,9 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
     writeTriggerTables(rom, bank.triggers, nullptr);
     writeDemos(rom, bank.demos, nullptr);
     writeTeleporters(rom, bank.teleporters, nullptr);
-    for (std::size_t i = 0; i < L::capacity(); ++i)
-        rom.write(b, static_cast<u16>(L::kRegionStart + i), i < blob.size() ? blob[i] : 0xFF);
+    for (std::size_t ri = 0; ri < regions.size(); ++ri)
+        for (std::size_t i = 0; i < regions[ri].size(); ++i)
+            rom.write(b, static_cast<u16>(regions[ri].start + i), i < blob[ri].size() ? blob[ri][i] : 0xFF);
     if (bank.creditsLoaded) writeCreditTable(rom, bank.credits);
     for (int i = 0; i < L::kRoomCount; ++i) {
         const auto a = static_cast<u16>(roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])]);

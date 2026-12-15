@@ -150,9 +150,9 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
                                         ": collecting one removes the others."});
     }
 
-    if (bank.usedBytes() > RoomBankLayout::capacity())
+    if (bank.usedBytes() > bank.capacity)
         out.push_back({L::Error, fmt("Room data is %d bytes over the space available in bank 3.",
-                                     static_cast<int>(bank.usedBytes() - RoomBankLayout::capacity()))});
+                                     static_cast<int>(bank.usedBytes() - bank.capacity))});
     return out;
 }
 

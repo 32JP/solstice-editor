@@ -294,15 +294,18 @@ credit checkpoints are kept (those update when a credit is placed).
 File > Expand ROM to 256 KB makes the ROM the expanded size: 8 PRG banks instead of 4, still mapper 7 (the 256 KB size
 is AOROM). The key/detonator exit and object rules, the staff piece checks, the teleporter table, the gameplay demos and
 the climber routes move to bank 4 with the code that reads them, and get much more room: 63 exit and 63 object rules
-(11 and 9 before), 31 teleporter pairs (3), 2048 bytes of demo input (210) and 428 bytes of routes (120). Banks 5-7 are
-free space. The result is the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`,
+(11 and 9 before), 31 teleporter pairs (3), 2048 bytes of demo input (210) and 428 bytes of routes (120). The key and
+credit pictures move to bank 5, so the end of bank 3 ($E5F2-$FDFF) holds rooms too: 31221 bytes of room data instead of
+25063 (each room goes into the first of the two places with room for it). The rest of banks 5-7 is free space. The result is the same bytes the disassembly builds with `EXPANDED_ROM = 1` (`core/expand.*`,
 `soltool expand`), and the game plays exactly as before, except that room changes take slightly longer (about 1900 CPU
 cycles per room load, sometimes a frame; most noticeable with teleporters), so input movies recorded on the 128 KB ROM
 can desync. It asks first and is one-way: undo does not reverse it and the
 editor never makes a ROM 128 KB again. Save then asks for a file name, so the 128 KB file can be kept; with a disassembly
 folder open, Save to disassembly turns `EXPANDED_ROM` on and writes the tables into `bank_04.asm` (region
-`bank4_tables`). A 256 KB ROM saved by an editor from before the tables moved gets them moved when it is opened (save to
-keep it). The status bar says "256 KB ROM". Details: `../_misc/documentation/expanded rom.txt`.
+`bank4_tables`). That needs a disassembly as new as the editor: with an older disassembly folder open (no
+`EXPANDED_ROM` switch, or no `bank4_tables` / `room_data_2` regions), the menu item is greyed out and its tooltip says
+why; open the ROM file instead, or use a newer disassembly. A 256 KB ROM saved by an editor from before the tables moved gets them moved when it is opened (save to
+keep it); so does one from before the pictures moved. The status bar says "256 KB ROM". Details: `../_misc/documentation/expanded rom.txt`.
 
 World map (View > World map, M): the rooms connected to the current one through side exits, laid out like the in-game
 minimap and centred on the current room. The small map is resized by dragging its bottom-right corner. Click a room to open it, right-click for its hole/ceiling/teleporter destination (the T and arrow buttons do the same for the opened room), hold

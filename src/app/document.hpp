@@ -82,8 +82,8 @@ public:
     // (or exported).
     bool expanded() const { return base_.expanded(); }
     bool expandRom(std::string* error);
-    // The opened ROM was 256 KB with its tables still in banks 0 and 3 (the editor's first 256 KB ROMs): they were
-    // moved to bank 4 on opening (an unsaved change).
+    // The opened ROM was 256 KB from an earlier editor (tables still in banks 0 and 3, or the pictures still in bank
+    // 3): upgradeExpandedRom() finished it on opening (an unsaved change).
     bool movedTablesOnOpen() const { return movedTablesOnOpen_; }
 
 private:

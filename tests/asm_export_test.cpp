@@ -208,6 +208,37 @@ int main(int argc, char** argv) {
         CHECK(readFile(work / "bank_FF.asm") == broken);
     }
 
+    // 256 KB support: the disassembly has it; one without the EXPANDED_ROM switch (older than the support) or
+    // without the bank 4 tables / second room region (an earlier version of it) is refused before any edit.
+    {
+        std::string why;
+        CHECK(asmSupportsExpandedRom(disasm.string(), &why));
+        if (!why.empty()) std::fprintf(stderr, "%s\n", why.c_str());
+        const fs::path old = fs::path(argv[3]) / "asm_export_old";
+        fs::remove_all(old, ec);
+        fs::create_directories(old);
+        std::ofstream(old / "bank_val.inc", std::ios::binary) << "con_prg_bank = $00\n";
+        CHECK(!asmSupportsExpandedRom(old.string(), &why));
+        CHECK(why.find("older than the 256 KB support") != std::string::npos);
+        std::ofstream(old / "bank_val.inc", std::ios::binary) << "EXPANDED_ROM = 0\n";
+        std::ofstream(old / "bank_04.asm", std::ios::binary) << "; @soledit begin bank4_tables\n";
+        std::ofstream(old / "bank_FF.asm", std::ios::binary) << "; @soledit begin room_data\n";
+        CHECK(!asmSupportsExpandedRom(old.string(), &why));
+        CHECK(why.find("earlier version") != std::string::npos);
+        std::ofstream(old / "bank_FF.asm", std::ios::binary) << "; @soledit begin room_data_2\n";
+        CHECK(asmSupportsExpandedRom(old.string(), &why));
+        // The export refuses a 256 KB ROM for it with that reason, without assembling anything.
+        Rom big = original;
+        big.bytes().resize(Rom::kHeaderSize + 8 * Rom::kBankSize, 0xFF);
+        big.bytes()[4] = 16;
+        std::ofstream(old / "bank_val.inc", std::ios::binary) << "x = 1\n";
+        if (big.expanded()) {
+            CHECK(!exportToDisassembly(big, old.string(), nullptr, &why, true, &t));
+            CHECK(why.find("older than the 256 KB support") != std::string::npos);
+        }
+        fs::remove_all(old, ec);
+    }
+
     // Helpers.
     std::vector<std::string> labels;
     CHECK(asmLineByteCount("- D 0 - I - 0x018398 06:8388: 27        .byte $27, $17, $37   ; room palette", &labels,

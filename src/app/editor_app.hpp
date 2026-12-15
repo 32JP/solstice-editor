@@ -127,6 +127,7 @@ private:
     bool openClearPopup_ = false;
     void drawExpandPopup();
     bool openExpandPopup_ = false;
+    std::string expandBlockedWhy_;  // non-empty: the open disassembly cannot build a 256 KB ROM (File menu)
     double clearPopupTime_ = 0;  // when it opened: Yes unlocks 3 seconds later
     void commitWork();
     void setTool(Tool t);

@@ -22,8 +22,17 @@ struct RoomBankLayout {
     static constexpr int kRoomCount = 0xFD;      // room IDs $00-$FC
     static constexpr u16 kRegionStart = 0x8388;  // first room
     static constexpr u16 kRegionEnd = 0xE56F;    // intro cut-scene room data starts here (fixed address)
-    static constexpr std::size_t capacity() { return kRegionEnd - kRegionStart; }
+    static constexpr std::size_t capacity() { return kRegionEnd - kRegionStart; }  // the first region
 };
+
+// The address ranges room data can be in: the region above, and in the expanded ROM also bank 3 $E5F2-$FDFF, freed by
+// moving the climber code and routes to bank 4 and the key/credit pictures to bank 5 (core/expand.hpp).
+struct RoomRegion {
+    u16 start = 0, end = 0;
+    std::size_t size() const { return static_cast<std::size_t>(end - start); }
+};
+std::vector<RoomRegion> roomRegions(const Rom& rom);
+std::size_t roomDataCapacity(const Rom& rom);  // all regions
 
 // A piece of the packed region, in address order.
 struct RawChunk {
@@ -54,6 +63,8 @@ struct RoomBank {
     // In-game text and its palettes (banks 0-2). Not room data: "clear all" leaves it alone.
     GameTexts texts;
     GameExtras extras;
+    // Room data space of the ROM it was read from (roomDataCapacity()).
+    std::size_t capacity = RoomBankLayout::capacity();
 
     Room& room(int id) { return rooms[static_cast<std::size_t>(idToRoom[static_cast<std::size_t>(id)])]; }
     const Room& room(int id) const {
@@ -83,8 +94,9 @@ Room blankRoom();
 
 bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error);
 
-// Packs rooms into the ROM in layout order and rewrites the pointer tables.
-// Unused space at the end of the region is filled with $FF.
+// Packs rooms into the ROM in layout order and rewrites the pointer tables. Each piece goes into the first region with
+// room for it (so a ROM that fits the first region packs as before); unused space is filled with $FF. Fails when a
+// piece fits nowhere, which can happen with less than usedBytes() == capacity when pieces do not fill the regions.
 bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error);
 
 }  // namespace sol

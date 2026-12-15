@@ -62,10 +62,16 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 60; ++i) d2.bank().room(0x0E).blocks.push_back(b);  // +240 bytes (< 269 reclaimable)
         notice.clear();
         CHECK(d2.rebuild(&err, &notice));
-        CHECK(!notice.empty());
-        for (int i = 0; i < 20; ++i) d2.bank().room(0x0E).blocks.push_back(b);  // now over capacity
-        CHECK(!d2.rebuild(&err, &notice));
-        CHECK(err.find("bytes") != std::string::npos);
+        // A 256 KB ROM has 6158 bytes more (bank 3's second room region): nothing to reclaim, and it all fits.
+        const bool bigger = d2.bank().capacity > RoomBankLayout::capacity();
+        CHECK(bigger ? notice.empty() : !notice.empty());
+        for (int i = 0; i < 20; ++i) d2.bank().room(0x0E).blocks.push_back(b);  // over the 128 KB ROM's capacity
+        if (bigger) {
+            CHECK(d2.rebuild(&err, &notice));
+        } else {
+            CHECK(!d2.rebuild(&err, &notice));
+            CHECK(err.find("bytes") != std::string::npos);
+        }
     }
 
     // --- edit, save, reload ------------------------------------------------------------

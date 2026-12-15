@@ -5,8 +5,10 @@
 // the key/detonator exit and object rules with the staff piece checks, the teleporter table, the gameplay demos and
 // the climber routes. Their old entry points in banks 0 and 3 call bank 4 through the bank switch (one new entry,
 // con_bsw_bank_4, and the climber step's entry points at bank 4); the old code there is $FF, and the old tables stay
-// as copies nothing reads. Banks 5-7 are free space. Every bank has the $FE00-$FFF9 block and the vectors (AxROM can
-// power up in any bank, and the NMI or a bank switch can happen while it is mapped).
+// as copies nothing reads. The key and credit pictures move from bank 3 to bank 5 (same addresses; bank 2's picture
+// loader gets the new bank number), so bank 3 $E5F2-$FDFF (the old climber code, routes and pictures) is a second room
+// data region (core/roombank.hpp). Banks 6-7 are free space. Every bank has the $FE00-$FFF9 block and the vectors
+// (AxROM can power up in any bank, and the NMI or a bank switch can happen while it is mapped).
 //
 // The expansion is one-way: the editor never shrinks a ROM back to 128 KB.
 #include <string>
@@ -33,12 +35,22 @@ constexpr u16 kBank4DemoPool = 0x8530, kBank4DemoPoolEnd = 0x8D30;
 constexpr u16 kBank4RoutePtrLo = 0x8D30, kBank4RoutePtrHi = 0x8D42;
 constexpr u16 kBank4RoutePool = 0x8D54, kBank4RoutePoolEnd = 0x8F00;
 
-// The code of the expanded ROM: the bank 0/3 call-stubs, the bank switch entries in all 8 banks and bank 4's
-// routines (generated from the disassembly by _misc/tools/make_expanded_patch.py). "Original" is a 128 KB ROM that
-// was only given banks 4-7.
-const CodePatch& expandedCodePatch();
+// The key and credit pictures ($E6E4-$FDFF; bank 3, bank 5 in the expanded ROM). The loader reads on to $FEF3, into
+// the $FE00 block, which is the same in every bank.
+constexpr int kPicturesBank = 5;
+constexpr u16 kPicturesStart = 0xE6E4, kPicturesEnd = 0xFE00;
+// Bank 3 in the expanded ROM: the second room data region (old climber code, routes and pictures).
+constexpr u16 kRoomRegion2Start = 0xE5F2, kRoomRegion2End = 0xFE00;
 
-// True when the ROM is 256 KB and its tables are in bank 4 (the expanded code is there).
+// The code of the expanded ROM: the bank 0/3 call-stubs, bank 2's picture bank, the bank switch entries in all 8
+// banks and bank 4's routines (generated from the disassembly by _misc/tools/make_expanded_patch.py). "Original" is a
+// 128 KB ROM that was only given banks 4-7.
+const CodePatch& expandedCodePatch();
+// The first version (2026-12-14): the same without bank 2's picture bank (the pictures were still in bank 3). Only
+// used to recognise and upgrade ROMs saved with it.
+const CodePatch& expandedCodePatchV1();
+
+// True when the ROM is 256 KB and its tables are in bank 4 and its pictures in bank 5 (the expanded code is there).
 bool tablesInBank4(const Rom& rom);
 
 // Makes a 128 KB ROM 256 KB: banks 4-7 as described above, and the ROM's tables (as the editor reads them) copied
@@ -47,8 +59,9 @@ bool tablesInBank4(const Rom& rom);
 // original game's.
 bool expandRom(Rom& rom, std::string* error);
 
-// A 256 KB ROM from before the tables moved (the editor's first 256 KB ROMs: banks 4-7 only $FF and the $FE00
-// block): moves them now, as expandRom() does. Fails (ROM untouched) when there is nothing to move or it cannot.
-bool moveTablesToBank4(Rom& rom, std::string* error);
+// A 256 KB ROM saved by an earlier editor: banks 4-7 only $FF and the $FE00 block (2026-12-14, first), or the tables
+// in bank 4 but the pictures still in bank 3 (expandedCodePatchV1). Does what expandRom() does that it lacks. Fails
+// (ROM untouched) when there is nothing to do or it cannot be done.
+bool upgradeExpandedRom(Rom& rom, std::string* error);
 
 }  // namespace sol

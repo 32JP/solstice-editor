@@ -24,6 +24,17 @@ const CodePatch& expandedCodePatch() {
     return p;
 }
 
+const CodePatch& expandedCodePatchV1() {
+    static const CodePatch p = [] {
+        CodePatch c = expandedCodePatch();
+        c.id = "expanded-v1";
+        c.edits.erase(std::remove_if(c.edits.begin(), c.edits.end(), [](const PatchEdit& e) { return e.bank == 2 && e.addr < 0xFE00; }),
+                      c.edits.end());
+        return c;
+    }();
+    return p;
+}
+
 bool tablesInBank4(const Rom& rom) { return rom.expanded() && patchState(rom, expandedCodePatch()) == PatchState::Applied; }
 
 namespace {
@@ -49,7 +60,25 @@ bool readTables(const Rom& rom, Tables& t, std::string* error) {
     return false;
 }
 
-// Applies the code and writes the tables into bank 4 (its table space must be $FF).
+bool allFF(const Rom& rom, int bank, u16 from, u16 to) {
+    for (unsigned a = from; a < to; ++a)
+        if (rom.read(bank, static_cast<u16>(a)) != 0xFF) return false;
+    return true;
+}
+
+// The pictures to bank 5 (where it is $FF), and bank 3's second room region emptied: the old routes and pictures.
+bool movePictures(Rom& rom, std::string* error) {
+    if (!allFF(rom, kPicturesBank, kPicturesStart, kPicturesEnd)) {
+        if (error) *error = "bank 5 is not empty where the key and credit pictures go";
+        return false;
+    }
+    for (unsigned a = kPicturesStart; a < kPicturesEnd; ++a)
+        rom.write(kPicturesBank, static_cast<u16>(a), rom.read(Rom::kRoomBank, static_cast<u16>(a)));
+    for (unsigned a = kRoomRegion2Start; a < kRoomRegion2End; ++a) rom.write(Rom::kRoomBank, static_cast<u16>(a), 0xFF);
+    return true;
+}
+
+// Applies the code, writes the tables into bank 4 (its table space must be $FF) and moves the pictures.
 bool moveTables(Rom& rom, const Tables& t, std::string* error) {
     if (patchState(rom, expandedCodePatch()) != PatchState::NotApplied) {
         if (error) *error = "banks 4-7 are not empty: the ROM already has other code there";
@@ -60,7 +89,7 @@ bool moveTables(Rom& rom, const Tables& t, std::string* error) {
             if (error) *error = "bank 4's table space is not empty";
             return false;
         }
-    if (!applyPatch(rom, expandedCodePatch(), error)) return false;
+    if (!applyPatch(rom, expandedCodePatch(), error) || !movePictures(rom, error)) return false;
     return writeTriggerTables(rom, t.triggers, error) && writeTeleporters(rom, t.teleporters, error) &&
            writeDemos(rom, t.demos, error) && writeClimberRoutes(rom, t.routes, error);
 }
@@ -94,16 +123,28 @@ bool expandRom(Rom& rom, std::string* error) {
     return true;
 }
 
-bool moveTablesToBank4(Rom& rom, std::string* error) {
+bool upgradeExpandedRom(Rom& rom, std::string* error) {
     if (!rom.expanded() || tablesInBank4(rom)) {
-        if (error) *error = rom.expanded() ? "the tables are in bank 4 already" : "not a 256 KB ROM";
+        if (error) *error = rom.expanded() ? "the ROM is already the current expanded ROM" : "not a 256 KB ROM";
         return false;
     }
-    Tables t;
-    if (!readTables(rom, t, error)) return false;
-    Rom moved = rom;
-    if (!moveTables(moved, t, error)) return false;
-    rom = std::move(moved);
+    Rom up = rom;
+    if (patchState(rom, expandedCodePatchV1()) == PatchState::Applied) {
+        // Tables in bank 4 already: the pictures (and bank 2's bank number for them). The rooms are all in the first
+        // region in such a ROM, so the second one is free.
+        if (!movePictures(up, error)) return false;
+        for (const auto& e : expandedCodePatch().edits)
+            if (e.bank == 2 && e.addr < 0xFE00)
+                for (std::size_t k = 0; k < e.patched.size(); ++k) up.write(2, static_cast<u16>(e.addr + k), e.patched[k]);
+        if (!tablesInBank4(up)) {
+            if (error) *error = "bank 2's picture loader is not the original game's";
+            return false;
+        }
+    } else {
+        Tables t;
+        if (!readTables(rom, t, error) || !moveTables(up, t, error)) return false;
+    }
+    rom = std::move(up);
     return true;
 }
 

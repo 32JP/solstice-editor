@@ -45,15 +45,17 @@ void setTableCapacities(RoomBank& b, const Rom& rom) {
     b.teleporters.capacity = teleporterSite(rom).capacity;
     b.demos.poolSize = demoPoolSize(rom);
     b.routes.poolSize = routePoolSize(rom);
+    b.capacity = roomDataCapacity(rom);
 }
 }  // namespace
 
 bool Document::open(Rom rom, const std::string& path, std::string* error) {
-    // A 256 KB ROM from before the tables moved to bank 4: move them now (saved with the ROM).
+    // A 256 KB ROM from an earlier editor (tables not in bank 4 yet, or the pictures not in bank 5): finish it now
+    // (saved with the ROM).
     bool moved = false;
-    if (rom.expanded() && !tablesInBank4(rom) && patchState(rom, expandedCodePatch()) == PatchState::NotApplied) {
+    if (rom.expanded() && !tablesInBank4(rom)) {
         std::string why;
-        moved = moveTablesToBank4(rom, &why);
+        moved = upgradeExpandedRom(rom, &why);
     }
     RoomBank bank;
     if (!decodeRoomBank(rom, bank, error)) return false;
@@ -144,10 +146,10 @@ bool Document::rebuild(std::string* error, std::string* notice) {
     const Rom base = buildBase();
     Rom out = base;
     if (!encodeRoomBank(bank_, out, error)) {
-        if (bank_.usedBytes() > RoomBankLayout::capacity()) {
+        {  // too full (or split badly between the regions): unreferenced data can go
             RoomBank trimmed = bank_;
             const std::size_t freed = trimmed.dropRawChunks();
-            if (freed > 0 && trimmed.usedBytes() <= RoomBankLayout::capacity()) {
+            if (freed > 0 && trimmed.usedBytes() <= bank_.capacity) {
                 bank_ = std::move(trimmed);
                 if (notice) *notice = "Reclaimed " + std::to_string(freed) + " bytes of unused data in the room bank.";
                 out = base;
