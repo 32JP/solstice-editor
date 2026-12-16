@@ -1,5 +1,6 @@
 #include "app/document.hpp"
 
+#include <algorithm>
 #include <fstream>
 
 #include "core/climber_routes.hpp"
@@ -47,6 +48,41 @@ void setTableCapacities(RoomBank& b, const Rom& rom) {
     b.routes.poolSize = routePoolSize(rom);
     b.capacity = roomDataCapacity(rom);
 }
+
+// What `after` has more of than `before`, for "Adding the ... will go over the space limit".
+std::string describeAdded(const RoomBank& before, const RoomBank& after) {
+    int blocks = 0, specials = 0, objects = 0, exits = 0, disappearing = 0, manual = 0;
+    auto grown = [](auto was, auto is) { return is > was ? static_cast<int>(is - was) : 0; };
+    auto count = [](const auto& list, auto pred) { return std::count_if(list.begin(), list.end(), pred); };
+    for (int id = 0; id < kRoomSlots; ++id) {
+        if (after.aliasesOf(id).front() != id) continue;  // shared data counts once
+        const Room &a = before.room(id), &b = after.room(id);
+        blocks += grown(a.blocks.size(), b.blocks.size());
+        specials += grown(a.specials.size(), b.specials.size());
+        objects += grown(a.sprites.size(), b.sprites.size());
+        auto present = [](const Exit& e) { return e.present; };
+        exits += grown(count(a.exits, present), count(b.exits, present));
+        auto extra = [](const SpecialBlock& s) { return s.hasExtraTiles(); };
+        disappearing += grown(count(a.specials, extra), count(b.specials, extra));
+        auto own = [](const NormalBlock& n) { return !n.isAuto(); };
+        manual += grown(count(a.blocks, own), count(b.blocks, own));
+    }
+    std::vector<std::string> parts;
+    auto add = [&](int n, const std::string& one) {
+        if (n > 0) parts.push_back(n == 1 ? one : std::to_string(n) + " " + one + "s");
+    };
+    add(blocks, "block");
+    add(specials, "special block");
+    add(objects, "object");
+    add(exits, "exit");
+    if (parts.empty()) add(disappearing, "disappearing block");  // a type change: 24 bytes more
+    if (parts.empty() && manual > 0) parts.push_back("manual tile numbers");
+    if (parts.empty() && after.rooms.size() > before.rooms.size()) parts.push_back("copy of the room");
+    if (parts.empty()) parts.push_back("change");
+    std::string out = parts[0];
+    for (std::size_t i = 1; i < parts.size(); ++i) out += (i + 1 == parts.size() ? " and " : ", ") + parts[i];
+    return out;
+}
 }  // namespace
 
 bool Document::open(Rom rom, const std::string& path, std::string* error) {
@@ -68,6 +104,9 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     undo_.clear();
     redo_.clear();
     coalescing_ = false;
+    good_.reset();
+    goodRedo_.reset();
+    undoSinceGood_ = 0;
     version_ = savedVersion_ = 0;
     baseKeyExitPatch_ = patchState(base_, keyExitTilePatch());
     keyExitPatch_ = baseKeyExitPatch_ == PatchState::Applied;
@@ -90,7 +129,33 @@ void Document::beginChange(bool coalesce) {
     coalescing_ = coalesce;
     undo_.push_back(bank_);
     if (undo_.size() > kMaxUndo) undo_.erase(undo_.begin());
+    if (undoSinceGood_++ == 0) goodRedo_ = std::move(redo_);
     redo_.clear();
+}
+
+void Document::markBuilt() {
+    good_ = bank_;
+    goodVersion_ = version_;
+    undoSinceGood_ = 0;
+    goodRedo_.reset();
+}
+
+bool Document::revertToLastBuilt(std::string* added) {
+    if (!good_) return false;
+    if (added) *added = roomDataFits(bank_, base_) ? "" : describeAdded(*good_, bank_);
+    bank_ = std::move(*good_);
+    good_.reset();  // until the next rebuild()
+    for (; undoSinceGood_ > 0 && !undo_.empty(); --undoSinceGood_) {
+        undo_.pop_back();
+        coalescing_ = false;
+    }
+    undoSinceGood_ = 0;
+    if (goodRedo_) redo_ = std::move(*goodRedo_);
+    goodRedo_.reset();
+    const bool wasSaved = goodVersion_ == savedVersion_;
+    ++version_;  // never back to an old number: others remember what they saw by it
+    if (wasSaved) savedVersion_ = version_;
+    return true;
 }
 
 bool Document::undo() {
@@ -98,6 +163,7 @@ bool Document::undo() {
     redo_.push_back(std::move(bank_));
     bank_ = std::move(undo_.back());
     undo_.pop_back();
+    if (undoSinceGood_ > 0) --undoSinceGood_;
     coalescing_ = false;
     ++version_;
     return true;
@@ -108,6 +174,7 @@ bool Document::redo() {
     undo_.push_back(std::move(bank_));
     bank_ = std::move(redo_.back());
     redo_.pop_back();
+    ++undoSinceGood_;
     coalescing_ = false;
     ++version_;
     return true;
@@ -156,12 +223,14 @@ bool Document::rebuild(std::string* error, std::string* notice) {
                 out = base;
                 if (!encodeRoomBank(bank_, out, error)) return false;
                 built_ = std::move(out);
+                markBuilt();
                 return true;
             }
         }
         return false;
     }
     built_ = std::move(out);
+    markBuilt();
     return true;
 }
 
@@ -283,6 +352,8 @@ void Document::clearAll() {
     original_ = bank_;
     undo_.clear();
     redo_.clear();
+    undoSinceGood_ = 0;
+    goodRedo_.reset();
     coalescing_ = false;
     ++version_;
 }

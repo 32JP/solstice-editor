@@ -74,6 +74,81 @@ int main(int argc, char** argv) {
         }
     }
 
+    // --- an edit that goes over the space is taken back, with its undo step --------------
+    {
+        Document d;
+        std::string added;
+        CHECK(d.open(romPath, &err));
+        CHECK(!d.revertToLastBuilt(&added));  // nothing built yet
+        CHECK(d.rebuild(&err, &notice));
+        // Fill rooms with blocks until nothing is free.
+        NormalBlock b;
+        int id = 0;
+        d.beginChange();
+        for (;;) {
+            auto& blocks = d.bank().room(id).blocks;
+            if (blocks.size() >= 250) {
+                ++id;
+                continue;
+            }
+            blocks.push_back(b);
+            if (d.rebuild(&err, &notice)) continue;
+            blocks.pop_back();
+            break;
+        }
+        CHECK(d.rebuild(&err, &notice));
+        const RoomBank full = d.bank();
+        auto same = [&](const RoomBank& x) {
+            bool ok = x.rooms.size() == full.rooms.size();
+            for (int i = 0; ok && i < kRoomSlots; ++i) ok = x.room(i) == full.room(i);
+            return ok;
+        };
+        const std::vector<u8> prg = d.builtPrg();
+        d.markSaved();
+        auto refused = [&](const std::string& what) {
+            CHECK(!d.rebuild(&err, &notice));
+            CHECK(d.revertToLastBuilt(&added));
+            if (added != what) std::fprintf(stderr, "added: %s\n", added.c_str());
+            CHECK(added == what);
+            CHECK(same(d.bank()) && !d.dirty());
+            CHECK(d.rebuild(&err, &notice) && d.builtPrg() == prg);
+        };
+        d.beginChange();
+        d.bank().room(0x0E).blocks.push_back(b);
+        refused("block");
+        d.beginChange();
+        for (int i = 0; i < 2; ++i) d.bank().room(0x0E).specials.push_back({});
+        d.bank().room(0x0E).sprites.push_back({});
+        refused("2 special blocks and object");
+        d.beginChange();
+        for (Exit& e : d.bank().room(0x0E).exits) e.present = true;
+        CHECK(!d.rebuild(&err, &notice) && d.revertToLastBuilt(&added) && added.find("exit") != std::string::npos);
+        CHECK(d.rebuild(&err, &notice));
+        d.unshareRoom(0xA2);
+        refused("copy of the room");
+        // Several changes before the next build, then one undo: back to before the fill.
+        d.beginChange();
+        d.beginChange();
+        d.bank().room(0x0E).blocks.push_back(b);
+        refused("block");
+        CHECK(d.undo() && !d.canUndo());
+        CHECK(d.rebuild(&err, &notice));
+        // A refused edit keeps the redo steps.
+        CHECK(d.canRedo());
+        d.beginChange();
+        for (int i = 0; i < 3000; ++i) d.bank().room(0x0E).blocks.push_back(b);
+        CHECK(!d.rebuild(&err, &notice) && d.revertToLastBuilt(&added) && added == "3000 blocks");
+        CHECK(d.redo() && same(d.bank()));
+        // With the space full, removing works and makes room again.
+        CHECK(d.rebuild(&err, &notice));
+        d.beginChange();
+        d.bank().room(0x0E).blocks.pop_back();
+        CHECK(d.rebuild(&err, &notice));
+        d.beginChange();
+        d.bank().room(0x0E).blocks.push_back(b);
+        CHECK(d.rebuild(&err, &notice));
+    }
+
     // --- edit, save, reload ------------------------------------------------------------
     doc.beginChange();
     Room& r = doc.bank().room(0x0E);

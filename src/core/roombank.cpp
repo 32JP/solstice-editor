@@ -261,14 +261,12 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     return true;
 }
 
-bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
-    using L = RoomBankLayout;
-    const int b = Rom::kRoomBank;
-
-    // Each piece into the first region with room for it.
-    const std::vector<RoomRegion> regions = roomRegions(rom);
-    std::vector<std::vector<u8>> blob(regions.size());
-    std::vector<long> roomAddr(bank.rooms.size(), -1);
+namespace {
+// Each piece into the first region with room for it: the bytes of each region and the address of each room.
+bool packRooms(const RoomBank& bank, const Rom& rom, const std::vector<RoomRegion>& regions, std::vector<std::vector<u8>>& blob,
+               std::vector<long>& roomAddr, std::string* error) {
+    blob.assign(regions.size(), {});
+    roomAddr.assign(bank.rooms.size(), -1);
     for (const auto& c : bank.layout) {
         const RoomChunk* rc = std::get_if<RoomChunk>(&c);
         const std::vector<u8> bytes = rc ? encodeRoom(bank.rooms[static_cast<std::size_t>(rc->roomIndex)]) : std::get<RawChunk>(c).bytes;
@@ -286,6 +284,24 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
         if (rc) roomAddr[static_cast<std::size_t>(rc->roomIndex)] = static_cast<long>(regions[ri].start + blob[ri].size());
         blob[ri].insert(blob[ri].end(), bytes.begin(), bytes.end());
     }
+    return true;
+}
+}  // namespace
+
+bool roomDataFits(const RoomBank& bank, const Rom& rom, std::string* error) {
+    std::vector<std::vector<u8>> blob;
+    std::vector<long> roomAddr;
+    return packRooms(bank, rom, roomRegions(rom), blob, roomAddr, error);
+}
+
+bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
+    using L = RoomBankLayout;
+    const int b = Rom::kRoomBank;
+
+    const std::vector<RoomRegion> regions = roomRegions(rom);
+    std::vector<std::vector<u8>> blob;
+    std::vector<long> roomAddr;
+    if (!packRooms(bank, rom, regions, blob, roomAddr, error)) return false;
     for (int i = 0; i < kRoomSlots; ++i) {
         const long a = roomAddr[static_cast<std::size_t>(bank.idToRoom[static_cast<std::size_t>(i)])];
         if (a < 0) {

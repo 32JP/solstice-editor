@@ -124,4 +124,7 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error);
 // piece fits nowhere, which can happen with less than usedBytes() == capacity when pieces do not fill the regions.
 bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error);
 
+// Whether encodeRoomBank() finds a place for every piece of room data (the other tables are not checked).
+bool roomDataFits(const RoomBank& bank, const Rom& rom, std::string* error = nullptr);
+
 }  // namespace sol

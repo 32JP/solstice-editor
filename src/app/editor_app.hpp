@@ -147,6 +147,7 @@ private:
     void drawCutsceneNote();     // what is different about them (editor_panels.cpp)
     void drawCutscenePalette();  // their shared palette
     void refreshRender();
+    bool refuseUnbuildable(const std::string& error);
     bool prepareBuiltRom();                    // solves tiles of modified rooms, applies needed fixes
     bool saveRomTo(const std::string& path);  // prepareBuiltRom, then saves
     bool exportAsmTo(const std::string& dir); // prepareBuiltRom, then writes it into the disassembly

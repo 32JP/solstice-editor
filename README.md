@@ -105,6 +105,11 @@ If special blocks would be garbled while a key-locked SE/SW exit is still closed
 editor applies the game fix "Stable tiles for key-locked exits" (Edit > Game fixes); it is written to bank 0 on save.
 Every change to the game's code is listed in `../_misc/GAME_CODE_CHANGES.md`.
 
+The space for room data is limited, and all rooms share it. An edit that would go over it (a block, special block, object,
+exit, pasted room, imported JSON...) is refused: the rooms go back to how they were before it, and the status bar says
+"Adding the ... will go over the space limit, please remove things in the room(s) to get more space". Edits that overfill
+another table (climber routes, rules, demos) are taken back the same way.
+
 Manual block tile numbers are checked against what the game builds whenever a room is opened or edited: numbers that
 show wrong graphics (e.g. the cut-off spike tips in the original room $0E, or numbering shifted by an edit) are
 corrected as one undoable step, unless the correction would need more than 127 block tiles (then it is reported).

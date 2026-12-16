@@ -1,6 +1,7 @@
 #pragma once
 // Editable state: the ROM the user opened, the room bank being edited, undo/redo history and
 // the ROM image rebuilt from the current edits (used for rendering and saving).
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,11 @@ public:
     // Re-encodes the bank into a fresh copy of the base ROM. When the rooms do not fit and
     // unreferenced data can be dropped, it is dropped automatically (reported via `notice`).
     bool rebuild(std::string* error, std::string* notice);
+    // After rebuild() failed: takes back every change since the last rebuild() that worked, with its undo steps (and
+    // gives back the redo steps it dropped). `added` gets what did not fit in the room data space, e.g. "block" or
+    // "2 blocks and exit"; empty when something else was wrong. False, and nothing changes, when no rebuild() has
+    // worked since the ROM was opened or reassembled: those edits are not taken away.
+    bool revertToLastBuilt(std::string* added);
     const Rom& builtRom() const { return built_; }
     std::vector<u8> builtPrg() const;
     std::size_t usedBytes() const { return bank_.usedBytes(); }
@@ -98,6 +104,12 @@ private:
     RoomBank bank_, original_;
     std::vector<RoomBank> undo_, redo_;
     bool coalescing_ = false;
+    // The last state that could be built (revertToLastBuilt).
+    std::optional<RoomBank> good_;
+    unsigned goodVersion_ = 0;
+    std::size_t undoSinceGood_ = 0;                  // undo steps recorded after it
+    std::optional<std::vector<RoomBank>> goodRedo_;  // its redo steps, when a change dropped them
+    void markBuilt();
     unsigned version_ = 0, savedVersion_ = 0;
     PatchState baseKeyExitPatch_ = PatchState::NotApplied;
     bool keyExitPatch_ = false;

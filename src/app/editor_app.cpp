@@ -280,13 +280,41 @@ void EditorApp::requestQuit() {
 // Rendering
 // ---------------------------------------------------------------------------------------------
 
+// The edit cannot be built into the ROM (usually: no space): back to the state before it, and say why.
+bool EditorApp::refuseUnbuildable(const std::string& error) {
+    std::string added;
+    if (!doc_.revertToLastBuilt(&added)) return false;
+    dragging_ = boxSelecting_ = false;
+    refreshRender();
+    work_ = doc_.bank().room(current_);
+    workRoutes_ = doc_.bank().routes;
+    workTriggers_ = doc_.bank().triggers;
+    workTeleporters_ = doc_.bank().teleporters;
+    validateSelection();
+    // Last: rendering can set the status too.
+    setStatus(added.empty() ? "The edit was not made, the ROM cannot be built with it: " + error
+                            : "Adding the " + added + " will go over the space limit, please remove things in the room(s) to get more space",
+              true);
+    return true;
+}
+
 void EditorApp::refreshRender() {
     if (!loaded_) return;
     if (doc_.version() == renderedVersion_ && current_ == renderedRoom_) return;
     std::string err, notice;
     std::vector<LintIssue> extra;
     if (!doc_.rebuild(&err, &notice)) {
-        buildError_ = err;  // keep showing the last good render
+        if (refuseUnbuildable(err)) return;
+        // Nothing to go back to (unsaved edits kept over a reassembled disassembly): the room as last built.
+        buildError_ = err;
+        if (current_ != renderedRoom_) {
+            renderer_.setShowHiddenObjects(showHiddenObjects_);
+            render_ = renderer_.render(current_, doc_.builtPrg());
+            renderer_.setShowHiddenObjects(false);
+            renderSpecialVariant();
+            renderExitVariant();
+            uploadTextures();
+        }
     } else {
         buildError_.clear();
         if (!notice.empty()) setStatus(notice);
