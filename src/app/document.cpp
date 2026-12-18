@@ -211,6 +211,7 @@ bool Document::rebuild(std::string* error, std::string* notice) {
     setTableCapacities(bank_, base_);  // an undo step can come from before the ROM was expanded
     syncTeleporterTable(bank_, bank_.teleporters);  // likewise
     if (bank_.creditsLoaded) syncCreditTable(bank_);  // checkpoints follow the placed credits (derived data, no undo step)
+    syncItemTexts(bank_.texts, bank_.objectEdits);  // an item's big picture text follows what it is, likewise
     const Rom base = buildBase();
     Rom out = base;
     if (!encodeRoomBank(bank_, out, error)) {
@@ -335,6 +336,17 @@ bool Document::importJson(const std::string& path, std::string* error) {
                 e.cheatSequence = in.cheatSequence;
             }
             b.extras = std::move(e);
+        }
+        {
+            // Objects (Tools > Edit objects): each group from the file when this ROM has it too.
+            const ObjectEdits& in = b.objectEdits;
+            ObjectEdits e = bank_.objectEdits;
+            if (in.rangesOk && e.rangesOk)
+                for (std::size_t i = 0; i < kMoverIds.size(); ++i)
+                    if (isSpikeBall(kMoverIds[i])) e.ranges[i] = in.ranges[i];
+            if (in.itemsOk && e.itemsOk && (e.mixOk || !in.mixesItems())) e.items = in.items;
+            if (in.climbersOk && e.climbersOk) e.climbers = in.climbers;
+            b.objectEdits = e;
         }
         // Also when this ROM's own table cannot be written.
         if (!b.teleporters.loaded || !bank_.teleporters.loaded) b.teleporters = bank_.teleporters;

@@ -677,6 +677,7 @@ void EditorApp::frame() {
         drawDemosWindow();
         drawTextWindow();
         drawExtrasWindow();
+        drawObjectEditWindow();
         drawMapImageWindow();
         if (!pendingMapImage_.empty()) {
             exportMapImageNow(pendingMapImage_, pendingMapImageZoom_);
@@ -950,6 +951,14 @@ void EditorApp::drawMenuBar() {
             ImGui::PushTextWrapPos(380);
             ImGui::TextDisabled("%s", t.description);
             ImGui::PopTextWrapPos();
+            ImGui::Separator();
+            const CodePatch& pic = itemPictureTilesPatch();
+            const ObjectEdits& oe = doc_.bank().objectEdits;
+            ImGui::MenuItem(pic.title, nullptr, oe.itemsOk && oe.mixesItems(), false);
+            ImGui::TextDisabled(oe.mixOk ? "Applied automatically when Tools > Edit objects needs it." : "Cannot be applied: the game code differs from the original.");
+            ImGui::PushTextWrapPos(380);
+            ImGui::TextDisabled("%s", pic.description);
+            ImGui::PopTextWrapPos();
             ImGui::EndMenu();
         }
         ImGui::EndMenu();
@@ -957,6 +966,7 @@ void EditorApp::drawMenuBar() {
     if (ImGui::BeginMenu("Tools", loaded_)) {
         if (ImGui::MenuItem("Gameplay demos...")) showDemos_ = true;
         if (ImGui::MenuItem("Edit text...")) showTexts_ = true;
+        if (ImGui::MenuItem("Edit objects...")) showObjectEdits_ = true;
         if (ImGui::MenuItem("Extras...")) showExtras_ = true;
         if (ImGui::MenuItem("Fix block tile glitches in all rooms")) fixAllRooms();
         if (ImGui::IsItemHovered())
@@ -1747,7 +1757,7 @@ void EditorApp::drawCanvas() {
                 const auto& o = work_.sprites[static_cast<std::size_t>(hovered_.index)];
                 ImGui::Text("Object %d: $%02X", hovered_.index + 1, o.id);
                 ImGui::PushTextWrapPos(380);
-                ImGui::TextUnformatted(objectName(o.id));
+                ImGui::TextUnformatted(objectName(o.id, doc_.bank().objectEdits).c_str());
                 ImGui::PopTextWrapPos();
                 static const char* const kDirs[] = {"SE", "SW", "NW", "NE"};
                 ImGui::Text("X %d  Y %d  Z %d  (half-block steps), direction %s", o.xy & 0x0F, o.xy >> 4, o.dirZ & 0x0F,

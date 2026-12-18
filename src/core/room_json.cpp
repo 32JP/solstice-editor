@@ -204,6 +204,25 @@ json toJson(const RoomBank& bank) {
         if (e.cheatOk) je["cheat"] = {{"lives", e.cheatLives}, {"potions", e.cheatPotions}, {"sequence", e.cheatSequence}};
         if (!je.empty()) j["extras"] = je;
     }
+    {
+        const ObjectEdits& e = bank.objectEdits;
+        json jo = json::object();
+        if (e.rangesOk) {
+            jo["spikeBalls"] = json::array();
+            for (std::size_t i = 0; i < kMoverIds.size(); ++i)
+                if (isSpikeBall(kMoverIds[i]))
+                    jo["spikeBalls"].push_back({{"id", kMoverIds[i]}, {"bottom", e.ranges[i].bottom}, {"top", e.ranges[i].top}});
+        }
+        if (e.itemsOk) {  // $C0-$CF, $DB-$EA: 0-3 green, yellow, purple, blue potion, 4 hat
+            jo["items"] = json::array();
+            for (ItemKind k : e.items) jo["items"].push_back(static_cast<int>(k));
+        }
+        if (e.climbersOk) {  // $1C-$23, $38-$41: 0 troll, 1 ghost, 2 skeleton, 3 spider
+            jo["climbers"] = json::array();
+            for (ClimberLook l : e.climbers) jo["climbers"].push_back(static_cast<int>(l));
+        }
+        if (!jo.empty()) j["objects"] = jo;
+    }
     j["layout"] = json::array();
     for (const auto& c : bank.layout) {
         if (auto* rc = std::get_if<RoomChunk>(&c))
@@ -364,6 +383,36 @@ RoomBank roomBankFromJson(const json& j) {
             e.cheatPotions = v.at("potions").get<u8>();
             e.cheatSequence = v.at("sequence").get<std::vector<u8>>();
             e.cheatOk = true;
+        }
+    }
+    if (j.contains("objects")) {
+        const auto& jo = j.at("objects");
+        ObjectEdits& e = b.objectEdits;
+        auto bad = [&](const char* what) { throw json::other_error::create(501, std::string("objects: bad ") + what, &jo); };
+        if (jo.contains("spikeBalls")) {
+            for (const auto& s : jo.at("spikeBalls")) {
+                const u8 id = s.at("id").get<u8>();
+                const ZRange r{s.at("bottom").get<u8>(), s.at("top").get<u8>()};
+                if (!isSpikeBall(id) || r.bottom < kMinMoverZ || r.top > kMaxMoverZ || r.bottom >= r.top) bad("spike ball");
+                e.ranges[static_cast<std::size_t>(moverIndex(id))] = r;
+            }
+            e.rangesOk = true;
+        }
+        if (jo.contains("items")) {
+            const auto v = jo.at("items").get<std::array<int, kItemCount>>();
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                if (v[i] < 0 || v[i] >= kItemKinds) bad("item");
+                e.items[i] = static_cast<ItemKind>(v[i]);
+            }
+            e.itemsOk = e.mixOk = true;
+        }
+        if (jo.contains("climbers")) {
+            const auto v = jo.at("climbers").get<std::array<int, kClimberCount>>();
+            for (std::size_t i = 0; i < v.size(); ++i) {
+                if (v[i] < 0 || v[i] >= kClimberLooks) bad("climber");
+                e.climbers[i] = static_cast<ClimberLook>(v[i]);
+            }
+            e.climbersOk = true;
         }
     }
     for (const auto& jc : j.at("layout")) {

@@ -76,6 +76,7 @@ bool sameBank(const RoomBank& a, const RoomBank& b) {
     part(a.teleporters == b.teleporters, "teleporters");
     part(a.texts == b.texts, "texts");
     part(a.extras == b.extras, "extras");
+    part(a.objectEdits == b.objectEdits, "object edits");
     return same;
 }
 
@@ -103,6 +104,7 @@ int main(int argc, char** argv) {
     }
     CHECK(a.bank().triggers.loaded && a.bank().demos.loaded && a.bank().teleporters.loaded && a.bank().texts.loaded &&
           a.bank().extras.valuesOk && a.bank().extras.palettesOk && a.bank().extras.presentsOk && a.bank().extras.cheatOk);
+    CHECK(a.bank().objectEdits.rangesOk && a.bank().objectEdits.itemsOk && a.bank().objectEdits.climbersOk && a.bank().objectEdits.mixOk);
 
     // The moved copy.
     std::error_code ec;
@@ -198,6 +200,10 @@ int main(int argc, char** argv) {
     b.bank().credits[2].x = static_cast<u8>(b.bank().credits[2].x ^ 0x10);
     b.bank().triggers.staff5Room = 0x42;
     b.bank().teleporters.entries[0].z = static_cast<u8>(b.bank().teleporters.entries[0].z + 1);
+    b.bank().objectEdits.ranges[0] = {24, 60};
+    b.bank().objectEdits.items[1] = ItemKind::Blue;                                       // $C1, a hat
+    b.bank().objectEdits.items[static_cast<std::size_t>(itemIndex(0xDB))] = ItemKind::Hat;  // a yellow potion
+    b.bank().objectEdits.climbers[0] = ClimberLook::Ghost;
     CHECK(b.rebuild(&err, &notice));
     AsmExportResult res;
     const bool exported = exportToDisassembly(b.builtRom(), work.string(), &res, &err, false, &tools);
@@ -210,7 +216,7 @@ int main(int argc, char** argv) {
     Document c;
     CHECK(c.open(again.rom, work.string(), &err));
     CHECK(c.bank().credits == b.bank().credits && c.bank().triggers == b.bank().triggers &&
-          c.bank().teleporters == b.bank().teleporters);
+          c.bank().teleporters == b.bank().teleporters && c.bank().objectEdits == b.bank().objectEdits);
     CHECK(c.keyExitPatchEnabled() && c.specialTimingPatchEnabled());
 
     clearLayout();

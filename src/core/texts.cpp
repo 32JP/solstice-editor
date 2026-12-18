@@ -101,7 +101,7 @@ bool parseStream(const Rom& rom, int bank, u16 a, u16 limit, Attr mode, TextBloc
 
 // Texts behind a pointer table (entries first..first+count-1), in ROM order; `of` gets entry -> text.
 bool readPool(const Rom& rom, int bank, u16 lo, u16 hi, int first, int count, u16 pool, u16 poolEnd, Attr mode,
-              std::vector<TextBlock>& blocks, std::vector<int>& of) {
+              std::vector<TextBlock>& blocks, std::vector<int>& of, bool keepUnused = false) {
     std::vector<u16> addrs;
     for (int i = 0; i < count; ++i) {
         const u16 a = pointer(rom, bank, lo, hi, first + i);
@@ -109,6 +109,13 @@ bool readPool(const Rom& rom, int bank, u16 lo, u16 hi, int first, int count, u1
         addrs.push_back(a);
     }
     std::vector<u16> sorted = addrs;
+    if (keepUnused) {
+        // Texts no entry points at (a kind of item the game has none of now) are still there among the others.
+        for (int a = pool; a < poolEnd && rom.read(bank, static_cast<u16>(a)) == 0xFE; ++a) {
+            sorted.push_back(static_cast<u16>(a));
+            while (a < poolEnd && rom.read(bank, static_cast<u16>(a)) != 0xFF) a += rom.read(bank, static_cast<u16>(a)) == 0xFE ? 3 : 1;
+        }
+    }
     std::sort(sorted.begin(), sorted.end());
     sorted.erase(std::unique(sorted.begin(), sorted.end()), sorted.end());
     blocks.assign(sorted.size(), {});
@@ -285,21 +292,27 @@ GameTexts readTexts(const Rom& rom) {
     for (int i = 0; i < 16; ++i) t.endPal[static_cast<std::size_t>(i)] = rom.read(kBank0, static_cast<u16>(kEndPal + i));
 
     // Big picture.
-    if (!readPool(rom, kBank2, kBigTextLo, kBigTextHi, 0, kBigPictureItems, kBigPool, kBigPoolEnd, Attr::Cutscene, blocks, of)) return {};
+    if (!readPool(rom, kBank2, kBigTextLo, kBigTextHi, 0, kBigPictureItems, kBigPool, kBigPoolEnd, Attr::Cutscene, blocks, of, true)) return {};
     t.bigText = blocks;
     for (int i = 0; i < kBigPictureItems; ++i) t.bigTextOf[static_cast<std::size_t>(i)] = of[static_cast<std::size_t>(i)];
     for (const auto& b : t.bigText)
         if (b.tail != std::vector<u8>{0xFF}) return {};
+    auto addPal = [&](u16 kept, u16 a) {
+        std::array<u8, 41> p{};
+        for (int k = 0; k < 41; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank2, static_cast<u16>(a + k));
+        t.bigPalAddr.push_back(kept);
+        t.bigPals.push_back(p);
+    };
+    // The original ones first, also when no item uses one now: hat & credit, boots, key, staff, yellow, blue, green, purple.
+    for (int kept : {0xAA61, 0xAA0F, 0xA9E6, 0xAA38, 0xA96B, 0xA9BD, 0xA942, 0xA994})
+        addPal(static_cast<u16>(kept), addrOf(kBank2, static_cast<u16>(kept)));
     for (int i = 0; i < kBigPictureItems; ++i) {
         const u16 a = pointer(rom, kBank2, kBigPalLo, kBigPalHi, i);
         if (a < 0x8000 || a > 0xFFFF - 41) return {};
         const u16 kept = originalOf(kBank2, a);
         auto it = std::find(t.bigPalAddr.begin(), t.bigPalAddr.end(), kept);
         if (it == t.bigPalAddr.end()) {
-            std::array<u8, 41> p{};
-            for (int k = 0; k < 41; ++k) p[static_cast<std::size_t>(k)] = rom.read(kBank2, static_cast<u16>(a + k));
-            t.bigPalAddr.push_back(kept);
-            t.bigPals.push_back(p);
+            addPal(kept, a);
             it = t.bigPalAddr.end() - 1;
         }
         t.bigPalOf[static_cast<std::size_t>(i)] = static_cast<int>(it - t.bigPalAddr.begin());
@@ -370,6 +383,11 @@ bool writeTexts(Rom& rom, const GameTexts& t, std::string* error) {
         std::vector<u16> ptrs;
         for (int i : t.bigTextOf) ptrs.push_back((*at)[static_cast<std::size_t>(i)]);
         writePointers(out, kBank2, kBigTextLo, kBigTextHi, 0, ptrs);
+    }
+    {
+        std::vector<u16> ptrs;
+        for (int p : t.bigPalOf) ptrs.push_back(addrOf(kBank2, t.bigPalAddr[static_cast<std::size_t>(p)]));
+        writePointers(out, kBank2, kBigPalLo, kBigPalHi, 0, ptrs);
     }
     for (std::size_t i = 0; i < t.bigPals.size(); ++i)
         for (int k = 0; k < 41; ++k) out.write(kBank2, static_cast<u16>(addrOf(kBank2, t.bigPalAddr[i]) + k), t.bigPals[i][static_cast<std::size_t>(k)]);

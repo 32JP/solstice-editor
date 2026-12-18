@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "core/object_edits.hpp"
 #include "core/rom.hpp"
 
 namespace sol {
@@ -41,11 +42,14 @@ struct ObjectInfo {
 };
 
 // Short world-map label of collectibles and detonators ("S1", "B3", "K2"); empty for other objects.
-// Potions are numbered per colour in ID order.
-std::string objectMapLabel(u8 id);
-const char* objectName(u8 id);       // from bank_val.inc
+// Potions are numbered per colour in ID order (those made from hats, $C0-$CF, last); a hat has the number of its ID
+// ($C0-$CF: 1-16, $DB-$EA: 17-32).
+std::string objectMapLabel(u8 id, const ObjectEdits& e = originalObjectEdits());
+// From bank_val.inc, with what Tools > Edit objects changed (Z range, item, climber graphics).
+std::string objectName(u8 id, const ObjectEdits& e = originalObjectEdits());
 bool objectPlaceable(u8 id);          // see tools/gen_object_names.py
-ObjectInfo objectInfo(const Rom& rom, u8 id);
+ObjectInfo objectInfo(const Rom& rom, u8 id, const ObjectEdits& e);
+ObjectInfo objectInfo(const Rom& rom, u8 id);  // the objects as the ROM has them
 
 // One waypoint of a climber route (bank 3, tbl_E648/E65A).
 struct RouteStep {

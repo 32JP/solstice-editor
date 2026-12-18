@@ -303,7 +303,7 @@ void EditorApp::drawObjectTriggersSection() {
             if (ImGui::IsItemHovered()) {
                 if (k < static_cast<int>(work_.sprites.size()))
                     ImGui::SetTooltip("Object %d: $%02X %s", k + 1, work_.sprites[static_cast<std::size_t>(k)].id,
-                                      objectName(work_.sprites[static_cast<std::size_t>(k)].id));
+                                      objectName(work_.sprites[static_cast<std::size_t>(k)].id, doc_.bank().objectEdits).c_str());
                 else
                     ImGui::SetTooltip("Object %d (the room has no object %d)", k + 1, k + 1);
             }
@@ -437,7 +437,7 @@ void EditorApp::drawRuleListWindows() {
                             if (k < static_cast<int>(room.sprites.size()))
                                 ImGui::SetTooltip("Object %d of room $%02X: $%02X %s", k + 1, r.room,
                                                   room.sprites[static_cast<std::size_t>(k)].id,
-                                                  objectName(room.sprites[static_cast<std::size_t>(k)].id));
+                                                  objectName(room.sprites[static_cast<std::size_t>(k)].id, doc_.bank().objectEdits).c_str());
                             else
                                 ImGui::SetTooltip("Room $%02X has no object %d", r.room, k + 1);
                         }

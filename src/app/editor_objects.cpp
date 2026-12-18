@@ -85,7 +85,7 @@ std::vector<int> EditorApp::roomsWithObject(u8 id, int room, int sprite) const {
 }
 
 bool EditorApp::objectIdAllowed(u8 id, int room, int sprite, std::string* why) const {
-    const ObjectInfo info = objectInfo(doc_.baseRom(), id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), id, doc_.bank().objectEdits);
     if (info.unique != ObjUnique::Credit) return true;
     const auto rooms = roomsWithObject(id, room, sprite);
     if (rooms.empty()) return true;
@@ -99,7 +99,7 @@ bool EditorApp::objectIdAllowed(u8 id, int room, int sprite, std::string* why) c
 }
 
 void EditorApp::noteObjectIdChange(u8 id, int sprite) {
-    const ObjectInfo info = objectInfo(doc_.baseRom(), id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), id, doc_.bank().objectEdits);
     if (info.unique != ObjUnique::Item || !warnDuplicateItems_) return;
     const auto rooms = roomsWithObject(id, current_, sprite);
     if (rooms.empty()) return;
@@ -150,7 +150,7 @@ void EditorApp::addObjectAt(int lo, int hi, int z) {
     s.id = newObjectId_;
     s.xy = static_cast<u8>((hi << 4) | lo);
     s.dirZ = static_cast<u8>(z & 0x0F);
-    s.palette = defaultObjectPalette(s.id);  // colours the original game uses for this object
+    s.palette = newObjectColours(s.id);  // colours the original game uses for this object
     work_.sprites.push_back(s);
     selected_ = {Kind::Object, static_cast<int>(work_.sprites.size()) - 1};
     noteObjectIdChange(s.id, selected_.index);
@@ -159,7 +159,7 @@ void EditorApp::addObjectAt(int lo, int hi, int z) {
 bool EditorApp::objectIdCombo(const char* label, u8& id, int sprite, float width) {
     static char filter[32] = "";
     char preview[128];
-    std::snprintf(preview, sizeof preview, "$%02X %s", id, objectName(id));
+    std::snprintf(preview, sizeof preview, "$%02X %s", id, objectName(id, doc_.bank().objectEdits).c_str());
     bool changed = false;
     ImGui::SetNextItemWidth(width);
     if (ImGui::BeginCombo(label, preview, ImGuiComboFlags_HeightLarge)) {
@@ -175,7 +175,7 @@ bool EditorApp::objectIdCombo(const char* label, u8& id, int sprite, float width
             const u8 v = static_cast<u8>(i);
             if (!objectPlaceable(v) && v != id) continue;
             char item[160];
-            std::snprintf(item, sizeof item, "$%02X %s", i, objectName(v));
+            std::snprintf(item, sizeof item, "$%02X %s", i, objectName(v, doc_.bank().objectEdits).c_str());
             if (!f.empty()) {
                 std::string low = item;
                 std::transform(low.begin(), low.end(), low.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
@@ -186,7 +186,7 @@ bool EditorApp::objectIdCombo(const char* label, u8& id, int sprite, float width
             // Hats, potions, staff pieces, keys, detonators, magic boots: grey when already placed
             // (still allowed; the game treats copies as one item).
             std::vector<int> placed;
-            if (allowed && !objectMapLabel(v).empty()) placed = roomsWithObject(v, current_, sprite);
+            if (allowed && !objectMapLabel(v, doc_.bank().objectEdits).empty()) placed = roomsWithObject(v, current_, sprite);
             if (!placed.empty()) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
             ImGui::BeginDisabled(!allowed);
             if (ImGui::Selectable(item, v == id) && allowed) {
@@ -300,9 +300,9 @@ void EditorApp::indicatorMenuItems(IndicatorOptions& o, bool menu) {
     static const Item items[] = {
         {"Climber routes", &IndicatorOptions::routes, "Where climbers walk, with their route number."},
         {"Starting direction", &IndicatorOptions::directions, "The direction each object faces when the room starts (white arrow)."},
-        {"Movement", &IndicatorOptions::movement, "How objects move: back and forth, turning, up and down (with the Z range), falling."},
+        {"Movement", &IndicatorOptions::movement, "How objects move: back and forth, turning, falling; up and down: see-through at the lowest and highest point."},
         {"Special block marks", &IndicatorOptions::specials, "Conveyors, teleporters without a destination, and the other special blocks."},
-        {"Labels", &IndicatorOptions::labels, "Object names (Pick-up, Staff 1, turns CW, ...), \"climbs, route $xx\" and the Z range of moving blocks."},
+        {"Labels", &IndicatorOptions::labels, "Object names (Pick-up, Staff 1, turns CW, ...), and \"climbs, route $xx\"."},
         {"Shadax at teleporter arrivals", &IndicatorOptions::arrivals, "Shadax where a teleporter brings him, with \"from $xx\"."},
     };
     for (const Item& it : items) {
@@ -479,7 +479,7 @@ void EditorApp::drawObjectShadow(ImDrawList* dl, Vec2 origin, float zoom, const 
 
 void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, const Sprite& s, bool emphasise, float lift) {
     auto S = [&](Vec2 v) { return ImVec2(origin.x + v.x * zoom, origin.y + v.y * zoom); };
-    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     const float lo = s.xy & 0x0F, hi = s.xy >> 4, zn = s.dirZ & 0x0F;
     const int dir = (s.dirZ >> 4) & 3;
     const Vec2 box = iso_.objectBoxOrigin(work_.size, lo, hi, zn);
@@ -502,10 +502,6 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
         }
         dl->AddLine(S(from), S(to), col, thick);
         if (head) dl->AddTriangleFilled(tip, b1, b2, col);
-    };
-    auto line = [&](Vec2 from, Vec2 to, ImU32 col, float thick) {
-        dl->AddLine(S(from), S(to), outline, thick + 3.f);
-        dl->AddLine(S(from), S(to), col, thick);
     };
     auto label = [&](const std::string& text, Vec2 anchorBottomCentre, ImU32 col) {
         if (!drawing_.labels) return;
@@ -556,21 +552,14 @@ void EditorApp::drawObjectIndicator(ImDrawList* dl, Vec2 origin, float zoom, con
             break;
         case ObjMove::UpDown: {
             if (!drawing_.movement) break;
-            const Vec2 bottom = iso_.objectFoot(work_.size, lo, hi, static_cast<float>(info.zBottom));
-            const Vec2 top = iso_.objectFoot(work_.size, lo, hi, static_cast<float>(info.zTop));
-            const Vec2 side{box.x + 19, 0};
-            arrow({side.x, bottom.y}, {side.x, top.y}, kMoveCol, t);
-            arrow({side.x, top.y}, {side.x, bottom.y}, kMoveCol, t);
-            line({side.x - 3, bottom.y}, {side.x + 3, bottom.y}, kMoveCol, t);
-            line({side.x - 3, top.y}, {side.x + 3, top.y}, kMoveCol, t);
-            if (!drawing_.labels) break;
-            char text[40];
-            std::snprintf(text, sizeof text, "Z %d-%d", info.zBottom, info.zTop);
-            const ImVec2 at = S({side.x + 3, (bottom.y + top.y) / 2});
-            const ImVec2 sz = ImGui::CalcTextSize(text);
-            const ImVec2 tl(at.x + 2, at.y - 6);
-            dl->AddRectFilled(ImVec2(tl.x - 2, tl.y - 1), ImVec2(tl.x + sz.x + 2, tl.y + sz.y + 1), IM_COL32(0, 0, 0, 200), 3.f);
-            dl->AddText(tl, kMoveCol, text);
+            // The object see-through at its lowest and highest point. Where it is when the room starts stays as the game
+            // draws it, and the highest one is drawn over the lowest.
+            const ObjectPicture px = objectPicture(doc_.baseRom(), objectFirstFrame(doc_.baseRom(), s.id, doc_.bank().objectEdits));
+            const int start = 8 + 8 * static_cast<int>(zn);
+            const float alpha = emphasise ? 0.65f : 0.5f;
+            auto at = [&](int z) { return S({box.x, box.y + static_cast<float>(start - z)}); };
+            ui::objectPicture(dl, px, at(info.zBottom), zoom, s.palette, alpha, {info.zBottom - start, info.zBottom - info.zTop});
+            ui::objectPicture(dl, px, at(info.zTop), zoom, s.palette, alpha, {info.zTop - start});
             break;
         }
         case ObjMove::FallWhenStood:

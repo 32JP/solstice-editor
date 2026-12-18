@@ -248,6 +248,42 @@ sub_FCE5_SE_exit_tiles:         ; replaces LDA {ram_0774_SE_exit_state@0774} at 
     return patch;
 }
 
-std::vector<const CodePatch*> currentCodePatches() { return {&keyExitTilePatch(), &specialTimingPatch()}; }
+const CodePatch& itemPictureTilesPatch() {
+    // Bank 2 $A592-$A5A7 in ofs_out_0x01258C_19_draw_item_picture, in the same 22 bytes:
+    //   original  LDA #<keys / STA $22 / LDA #>keys / STA $23 / PLA / PHA / CMP #$15 / BCC +8 /
+    //             LDA #<credits / STA $22 / LDA #>credits / STA $23
+    //   patched   PLA / TAX / PHA / LDY #<keys / LDA tbl_8533_tilemap_data_hi + $16,X / CMP #$AD / LDA #>keys / BCC +4 /
+    //             LDY #<credits / LDA #>credits / STY $22 / STA $23
+    // X and Y are loaded again right after it (LDX #$DB, LDY #$00).
+    static const CodePatch patch = {
+        "item-picture-tiles",
+        "Big picture tiles by picture",
+        "Picks the tiles of the picture shown for a collected item by the picture instead of by the item's number, so "
+        "that a hat can be changed to a potion and a potion to a hat (Tools > Edit objects).",
+        {{2, 0xA592,
+          {0xA9, 0xE4, 0x85, 0x22, 0xA9, 0xE6, 0x85, 0x23, 0x68, 0x48, 0xC9, 0x15, 0x90, 0x08, 0xA9, 0x44, 0x85, 0x22, 0xA9, 0xF1, 0x85, 0x23},
+          {0x68, 0xAA, 0x48, 0xA0, 0xE4, 0xBD, 0x49, 0x85, 0xC9, 0xAD, 0xA9, 0xE6, 0x90, 0x04, 0xA0, 0x44, 0xA9, 0xF1, 0x84, 0x22, 0x85, 0x23},
+          {},
+          {6}}},
+        "FIX_ITEM_PICTURE_TILES",
+        {{2, 0xA592, 0xA5A8, R"(; Big picture tiles by picture -- see _misc/GAME_CODE_CHANGES.md #4
+    PLA                         ; item ID - $C0
+    TAX
+    PHA
+    LDY #< tbl_0x01E6F4_key_icon    ; hats, magic boots, keys
+    LDA {tbl_8533_tilemap_data_hi@8533} + $16,X
+    CMP #> {_off010_AD38_31_item_potion@AD38}    ; their tilemaps come before the potions'
+    LDA #> tbl_0x01E6F4_key_icon
+    BCC bra_A5A4_fix
+    LDY #< tbl_0x01F154_credit_icon    ; potions, staff pieces, credits
+    LDA #> tbl_0x01F154_credit_icon
+bra_A5A4_fix:
+    STY {ram_0022_temp@0022}
+    STA {ram_0023_temp@0023})"}},
+    };
+    return patch;
+}
+
+std::vector<const CodePatch*> currentCodePatches() { return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch()}; }
 
 }  // namespace sol

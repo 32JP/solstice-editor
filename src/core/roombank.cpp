@@ -144,6 +144,9 @@ std::vector<std::string> RoomBank::tablesNotFound() const {
     if (!extras.palettesOk) out.emplace_back("palettes");
     if (!extras.presentsOk) out.emplace_back("title logo");
     if (!extras.cheatOk) out.emplace_back("cheat code");
+    if (!objectEdits.rangesOk) out.emplace_back("spike ball heights");
+    if (!objectEdits.itemsOk) out.emplace_back("hats and potions");
+    if (!objectEdits.climbersOk) out.emplace_back("climber graphics");
     return out;
 }
 
@@ -258,6 +261,8 @@ bool decodeRoomBank(const Rom& rom, RoomBank& out, std::string* error) {
     out.teleporters = readTeleporters(rom);
     out.texts = readTexts(rom);
     out.extras = readExtras(rom);
+    out.objectEdits = readObjectEdits(rom);
+    if (!itemTextsMatch(out.texts, out.objectEdits)) out.objectEdits.itemsOk = out.objectEdits.mixOk = false;
     return true;
 }
 
@@ -315,17 +320,21 @@ bool encodeRoomBank(const RoomBank& bank, Rom& rom, std::string* error) {
         return false;
     }
 
+    GameTexts texts = bank.texts;
+    syncItemTexts(texts, bank.objectEdits);
     {
         Rom probe = rom;  // check the routes fit before touching the ROM
         if (!writeClimberRoutes(probe, bank.routes, error)) return false;
         if (!writeTriggerTables(probe, bank.triggers, error)) return false;
         if (!writeDemos(probe, bank.demos, error)) return false;
         if (!writeTeleporters(probe, bank.teleporters, error)) return false;
-        if (!writeTexts(probe, bank.texts, error)) return false;
+        if (!writeTexts(probe, texts, error)) return false;
         if (!writeExtras(probe, bank.extras, error)) return false;
+        if (!writeObjectEdits(probe, bank.objectEdits, error)) return false;
     }
-    writeTexts(rom, bank.texts, nullptr);
+    writeTexts(rom, texts, nullptr);
     writeExtras(rom, bank.extras, nullptr);
+    writeObjectEdits(rom, bank.objectEdits, nullptr);
     writeClimberRoutes(rom, bank.routes, nullptr);
     writeTriggerTables(rom, bank.triggers, nullptr);
     writeDemos(rom, bank.demos, nullptr);

@@ -10,6 +10,7 @@
 #include "core/credits.hpp"
 #include "core/demos.hpp"
 #include "core/extras.hpp"
+#include "core/object_edits.hpp"
 #include "core/texts.hpp"
 #include "core/teleporters.hpp"
 #include "core/room.hpp"
@@ -84,6 +85,8 @@ struct RoomBank {
     // In-game text and its palettes (banks 0-2). Not room data: "clear all" leaves it alone.
     GameTexts texts;
     GameExtras extras;
+    // Spike ball ranges, what hats and potions are, climber graphics. "Clear all" leaves them alone too.
+    ObjectEdits objectEdits;
     // Room data space of the ROM it was read from (roomDataCapacity()).
     std::size_t capacity = RoomBankLayout::capacity();
 

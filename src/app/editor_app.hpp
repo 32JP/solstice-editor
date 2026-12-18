@@ -57,7 +57,10 @@ public:
         tool_ = Tool::SelectObjects;
         selected_ = {Kind::Object, index};
     }
-    void setIndicators(bool on) { showIndicators_ = on; }
+    void setIndicators(bool on) {  // all of them, whatever the settings say
+        showIndicators_ = on;
+        if (on) indicators_ = IndicatorOptions{};
+    }
     void requestRouteMode() { pendingRouteMode_ = true; }
     void requestObjectsTab() { focusObjectsTab_ = true; }
     void requestTab(int tab) { if (tab == 1) focusObjectsTab_ = true; else focusTab_ = tab; }  // 2 blocks, 3 specials, 4 tiles
@@ -73,6 +76,7 @@ public:
     void openDemosWindow() { showDemos_ = true; }
     void openTextWindow(int tab) { showTexts_ = true; textTabRequest_ = tab; }
     void openExtrasWindow(int tab) { showExtras_ = true; extrasTabRequest_ = tab; }
+    void openObjectEditWindow(int tab);  // 0 spike balls, 1 hats and potions, 2 climbers
     void importDemoMovie(const std::string& path) { showDemos_ = true; openDemoMovie(path); }
     void requestClearPopup() { openClearPopup_ = true; }
     void clearAllData();  // File > Clear all room data, without asking
@@ -407,6 +411,13 @@ private:
     int extrasTabRequest_ = -1;
     int extrasPresentsPal_ = 1, extrasTile_ = 1;
     std::string extrasMessage_;
+    // Tools > Edit objects (editor_objedit.cpp)
+    void drawObjectEditWindow();
+    std::array<u8, 2> newObjectColours(u8 id) const;
+    bool showObjectEdits_ = false;
+    int objectEditTabRequest_ = -1;
+    bool objectEditRecolour_ = true;
+    std::vector<u8> recoloured_;  // item IDs that became another item this frame
     int demoSlot_ = 6;
     DemoRunner demoRunner_;
     bool demoRunnerTried_ = false;

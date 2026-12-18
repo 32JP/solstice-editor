@@ -80,6 +80,15 @@ const CodePatch& specialTimingPatch();
 // on, which breaks detonators on a real PPU. Only used to recognise and upgrade ROMs saved with it.
 const CodePatch& specialTimingPatchV1();
 
+// "Big picture tiles by picture".
+//
+// The picture shown for a collected item has its tiles in one of two sets in bank 3, and bank 2 $A59C picks the set by
+// the item's number (hats, boots and keys < $15 <= staff pieces, potions, credits). With a hat ID that is a potion, or a
+// potion ID that is a hat, the picture would be drawn with the other set's tiles. The patch picks the set by the page of
+// the picture's tilemap instead. Written by writeObjectEdits() (core/object_edits.hpp) when an item needs it, and taken
+// out again when none does.
+const CodePatch& itemPictureTilesPatch();
+
 // The current patches (not the old versions kept for upgrading).
 std::vector<const CodePatch*> currentCodePatches();
 

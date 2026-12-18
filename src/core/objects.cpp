@@ -1,6 +1,6 @@
 #include "core/objects.hpp"
 
-#include <cstring>
+#include <cstdio>
 
 #include "core/climber_routes.hpp"
 
@@ -8,10 +8,39 @@ namespace sol {
 
 #include "core/object_names.inc"
 
-const char* objectName(u8 id) { return kObjectNames[id]; }
+namespace {
+int hatNumber(u8 id) { return itemIndex(id) + 1; }
+}  // namespace
+
+std::string objectName(u8 id, const ObjectEdits& e) {
+    const ObjectEdits& o = originalObjectEdits();
+    const std::string name = kObjectNames[id];
+    if (isSpikeBall(id)) {
+        const auto i = static_cast<std::size_t>(moverIndex(id));
+        const ZRange& r = e.ranges[i];
+        if (r == o.ranges[i]) return name;
+        char buf[80];
+        const int d = r.top - r.bottom;
+        std::snprintf(buf, sizeof buf, "Moving spike ball (%g block%s, %d-%d Z-pos)", d / 8.0, d == 8 ? "" : "s", r.bottom, r.top);
+        return buf;
+    }
+    if (const int i = itemIndex(id); i >= 0) {
+        const ItemKind k = e.items[static_cast<std::size_t>(i)];
+        if (k == o.items[static_cast<std::size_t>(i)]) return name;
+        return k == ItemKind::Hat ? "Hat " + std::to_string(hatNumber(id)) : itemKindName(k);
+    }
+    if (const int i = climberIndex(id); i >= 0) {
+        const ClimberLook l = e.climbers[static_cast<std::size_t>(i)];
+        if (l == o.climbers[static_cast<std::size_t>(i)]) return name;
+        return name.substr(0, name.rfind(' ') + 1) + climberLookName(l);  // "(Room specif) Wall climber Troll"
+    }
+    return name;
+}
 bool objectPlaceable(u8 id) { return kObjectPlaceable[id]; }
 
-ObjectInfo objectInfo(const Rom& rom, u8 id) {
+ObjectInfo objectInfo(const Rom& rom, u8 id) { return objectInfo(rom, id, readObjectEdits(rom)); }
+
+ObjectInfo objectInfo(const Rom& rom, u8 id, const ObjectEdits& e) {
     ObjectInfo o;
     auto is = [&](std::initializer_list<int> ids) {
         for (int i : ids)
@@ -33,19 +62,11 @@ ObjectInfo objectInfo(const Rom& rom, u8 id) {
     else if (id == 0x25) o.move = ObjMove::Spinner;
 
     // Up/down movers: Z limits loaded by the handlers before bra_A046_up_down_ai (LDA top / LDY bottom).
-    struct Range {
-        int id, bottom, top;
-    };
-    static constexpr Range kRanges[] = {
-        {0x14, 0x10, 0x24}, {0x15, 0x20, 0x38}, {0x17, 0x10, 0x20}, {0x18, 0x20, 0x30},
-        {0x19, 0x30, 0x40}, {0x08, 0x08, 0x40}, {0x16, 0x08, 0x2C}, {0x24, 0x14, 0x2C},
-    };
-    for (const auto& r : kRanges)
-        if (r.id == id) {
-            o.move = ObjMove::UpDown;
-            o.zBottom = r.bottom;
-            o.zTop = r.top;
-        }
+    if (const int i = moverIndex(id); i >= 0) {
+        o.move = ObjMove::UpDown;
+        o.zBottom = e.ranges[static_cast<std::size_t>(i)].bottom;
+        o.zTop = e.ranges[static_cast<std::size_t>(i)].top;
+    }
 
     if (o.move == ObjMove::Climber) o.route = rom.read(0, static_cast<u16>(addrOf(0, 0x9C21) - 1 + id));
 
@@ -69,14 +90,11 @@ ObjectInfo objectInfo(const Rom& rom, u8 id) {
         std::snprintf(buf, sizeof buf, "Credit %d", o.creditIndex + 1);
         o.label = buf;
         o.unique = ObjUnique::Credit;
-    } else if (id >= 0xC0 && id <= 0xCF) {
-        std::snprintf(buf, sizeof buf, "Hat %d", id - 0xC0 + 1);
+    } else if (const int i = itemIndex(id); i >= 0) {
+        const ItemKind k = e.items[static_cast<std::size_t>(i)];
+        if (k == ItemKind::Hat) std::snprintf(buf, sizeof buf, "Hat %d", hatNumber(id));
+        else std::snprintf(buf, sizeof buf, "Potion %c", itemKindName(k)[0]);
         o.label = buf;
-        o.unique = ObjUnique::Item;
-    } else if (id >= 0xDB && id <= 0xEA) {
-        const char* n = objectName(id);
-        o.label = std::strstr(n, "ellow") ? "Potion Y" : std::strstr(n, "lue") ? "Potion B"
-                : std::strstr(n, "reen") ? "Potion G" : "Potion P";
         o.unique = ObjUnique::Item;
     } else if (id == 0xD0) {
         o.label = "Boots";
@@ -91,22 +109,22 @@ ObjectInfo objectInfo(const Rom& rom, u8 id) {
     return o;
 }
 
-std::string objectMapLabel(u8 id) {
+std::string objectMapLabel(u8 id, const ObjectEdits& e) {
     auto numbered = [](char c, int n) { return std::string(1, c) + std::to_string(n); };
-    if (id >= 0xC0 && id <= 0xCF) return numbered('H', id - 0xC0 + 1);  // 15 and 16: the unused hats
+    if (const int index = itemIndex(id); index >= 0) {
+        const ItemKind k = e.items[static_cast<std::size_t>(index)];
+        if (k == ItemKind::Hat) return numbered('H', hatNumber(id));  // 15 and 16: the unused hats
+        int n = 0;
+        for (int step = 0; step < kItemCount; ++step) {
+            const int i = (step + 16) % kItemCount;  // $DB-$EA, then $C0-$CF
+            n += e.items[static_cast<std::size_t>(i)] == k;
+            if (i == index) break;
+        }
+        return numbered(itemKindName(k)[0], n);  // Yellow, Blue, Green or Purple potion
+    }
     if (id == 0xD0) return "MB";
     if (id >= 0xD1 && id <= 0xD4) return numbered('K', id - 0xD1 + 1);
     if (id >= 0xD5 && id <= 0xDA) return numbered('S', id - 0xD5 + 1);
-    if (id >= 0xDB && id <= 0xEA) {
-        auto colour = [](int i) {
-            const char* n = objectName(static_cast<u8>(i));
-            return n[0];  // Yellow, Blue, Green or Purple potion
-        };
-        const char c = colour(id);
-        int n = 0;
-        for (int i = 0xDB; i <= id; ++i) n += colour(i) == c;
-        return numbered(c, n);
-    }
     if (id >= 0xEB && id <= 0xF2) return numbered('C', id - 0xEB + 1);
     if (id == 0x29 || id == 0x2B || id == 0x2D) return numbered('D', (id - 0x29) / 2 + 1);
     return {};

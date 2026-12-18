@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 
@@ -184,6 +185,52 @@ int main(int argc, char** argv) {
         CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
         CHECK(assemble(work, t) == romBytes(original));
         CHECK(readFile(work / "bank_FF.asm") == text1);
+    }
+    // Tools > Edit objects: operands, and pointers written as labels, so that they follow code moved by hand.
+    {
+        RoomBank b;
+        CHECK(decodeRoomBank(original, b, &err));
+        b.objectEdits.ranges[0] = {20, 48};                                                    // $14
+        b.objectEdits.items[0] = ItemKind::Green;                                              // $C0, a hat: needs the game fix
+        b.objectEdits.items[static_cast<std::size_t>(itemIndex(0xDB))] = ItemKind::Blue;       // a yellow potion
+        b.objectEdits.items[static_cast<std::size_t>(itemIndex(0xDC))] = ItemKind::Hat;        // a blue potion
+        b.objectEdits.climbers[static_cast<std::size_t>(climberIndex(0x1C))] = ClimberLook::Ghost;
+        syncItemTexts(b.texts, b.objectEdits);
+        Rom objects = original;
+        CHECK(encodeRoomBank(b, objects, &err));
+        const std::string before0 = readFile(work / "bank_00.asm"), before2 = readFile(work / "bank_02.asm");
+        CHECK(exportToDisassembly(objects, work.string(), nullptr, &err, false, &t));
+        if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
+        CHECK(assemble(work, t) == romBytes(objects));
+        CHECK(readFile(work / "bank_val.inc").find("FIX_ITEM_PICTURE_TILES = 1") != std::string::npos);
+        const std::string b00 = readFile(work / "bank_00.asm"), b02 = readFile(work / "bank_02.asm");
+        CHECK(b02.find(".if FIX_ITEM_PICTURE_TILES") != std::string::npos);
+        // Lines whose pointer operand changed still name a label.
+        auto changedLines = [](const std::string& was, const std::string& now) {
+            std::istringstream a(was), c(now);
+            std::multiset<std::string> old;
+            for (std::string l; std::getline(a, l);) old.insert(l);
+            std::vector<std::string> out;
+            for (std::string l; std::getline(c, l);)
+                if (const auto it = old.find(l); it != old.end()) old.erase(it);
+                else out.push_back(l);
+            return out;
+        };
+        int labelled = 0;
+        for (const auto& [was, now] : {std::pair{&before0, &b00}, std::pair{&before2, &b02}})
+            for (const std::string& l : changedLines(*was, *now)) {
+                std::printf("  %s\n", l.c_str());
+                labelled += l.find(".byte < ") != std::string::npos || l.find(".byte > ") != std::string::npos;
+            }
+        // 3 items x (what it gives, tilemap (2 of them), colours, text) + 1 climber, two halves each.
+        CHECK(labelled == 2 * (3 + 2 + 3 + 3 + 1));
+        CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
+        CHECK(assemble(work, t) == romBytes(original));
+        CHECK(exportToDisassembly(objects, work.string(), nullptr, &err, false, &t));  // the same text again
+        CHECK(readFile(work / "bank_00.asm") == b00 && readFile(work / "bank_02.asm") == b02);
+        CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
+        for (const std::string& l : changedLines(before2, readFile(work / "bank_02.asm"))) std::printf("  back: %s\n", l.c_str());
+        for (const std::string& l : changedLines(before0, readFile(work / "bank_00.asm"))) std::printf("  back: %s\n", l.c_str());
     }
     // A changed instruction (not an operand) is refused, and nothing is written.
     {

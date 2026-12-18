@@ -142,6 +142,30 @@ bool bitRow(const char* id, u8& bits, int count, u8 enabledMask) {
     return changed;
 }
 
+void objectPicture(ImDrawList* dl, const ObjectPicture& px, ImVec2 at, float scale, std::array<u8, 2> colours, float alpha,
+                   std::initializer_list<int> exceptDy) {
+    ImU32 col[4] = {};
+    for (int k = 1; k < 4; ++k) {
+        ImVec4 c = nesColor(k < 3 ? colours[static_cast<std::size_t>(k - 1)] : 0x0F);
+        c.w = alpha;
+        col[k] = ImGui::ColorConvertFloat4ToU32(c);
+    }
+    auto pixel = [&](int x, int y) {
+        const u8 p = px[static_cast<std::size_t>(y * kObjectPicW + x)];
+        for (int dy : exceptDy)
+            if (y - dy >= 0 && y - dy < kObjectPicH && px[static_cast<std::size_t>((y - dy) * kObjectPicW + x)]) return u8{0};
+        return p;
+    };
+    for (int y = 0; y < kObjectPicH; ++y)
+        for (int x = 0; x < kObjectPicW;) {
+            const u8 p = pixel(x, y);
+            int run = 1;
+            while (x + run < kObjectPicW && pixel(x + run, y) == p) ++run;
+            if (p) dl->AddRectFilled(ImVec2(at.x + x * scale, at.y + y * scale), ImVec2(at.x + (x + run) * scale, at.y + (y + 1) * scale), col[p]);
+            x += run;
+        }
+}
+
 bool tileGrid(const char* id, BlockTiles& tiles) {
     bool changed = false;
     ImGui::PushID(id);

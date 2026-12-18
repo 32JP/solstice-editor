@@ -331,11 +331,11 @@ void EditorApp::drawTextWindow() {
                 for (int id = 0; id < kBigPictureItems; ++id)
                     if (t.bigTextOf[static_cast<std::size_t>(id)] == i) {
                         char b[8];
-                        std::snprintf(b, sizeof b, "$%02X", id);
+                        std::snprintf(b, sizeof b, "$%02X", 0xC0 + id);
                         ids += (ids.empty() ? "" : " ") + std::string(b);
                     }
                 char label[256];
-                std::snprintf(label, sizeof label, "%-18s objects %s##%d", firstLine(t.bigText[static_cast<std::size_t>(i)]).c_str(), ids.c_str(), i);
+                std::snprintf(label, sizeof label, "%-18s %s%s##%d", firstLine(t.bigText[static_cast<std::size_t>(i)]).c_str(), ids.empty() ? "not used" : "objects ", ids.c_str(), i);
                 if (ImGui::Selectable(label, textBig_ == i)) textBig_ = i;
             }
             const auto bi = static_cast<std::size_t>(textBig_);
@@ -365,6 +365,8 @@ void EditorApp::drawTextWindow() {
                 }
                 if (!shared.empty()) ui::textWrappedDisabled("Shared with: %s", shared.c_str());
                 std::copy(bp.begin() + 25, bp.end(), screen.pal.begin());
+            } else {
+                ui::textWrappedDisabled("No item shows this text now (Tools > Edit objects).");
             }
             ui::textWrappedDisabled("The picture itself is drawn by the game; the preview shows the text only.");
             ImGui::EndChild();

@@ -28,7 +28,7 @@ int roundTo4(float v) { return std::clamp(static_cast<int>(std::lround(v / 4.f))
 bool EditorApp::selectedIsClimber() const {
     if (selected_.kind != Kind::Object || selected_.index < 0 || selected_.index >= static_cast<int>(work_.sprites.size()))
         return false;
-    const ObjectInfo info = objectInfo(doc_.baseRom(), work_.sprites[static_cast<std::size_t>(selected_.index)].id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), work_.sprites[static_cast<std::size_t>(selected_.index)].id, doc_.bank().objectEdits);
     return info.move == ObjMove::Climber && info.route >= 0 && info.route < kRouteCount && workRoutes_.loaded;
 }
 
@@ -40,7 +40,7 @@ void EditorApp::enterRouteMode() {
 }
 
 RouteSimulation EditorApp::routeSimFor(const Sprite& s) const {
-    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     if (!workRoutes_.loaded || info.route < 0 || info.route >= kRouteCount) return {};
     const RoomDims dims = iso_.dims(work_.size);
     RouteSimulation sim = simulateClimberRoute(workRoutes_.route(info.route), (s.dirZ >> 4) & 3, objectGameX(s.xy),
@@ -81,7 +81,7 @@ std::vector<ImU32> EditorApp::climberColours() const {
     std::vector<ImU32> out(work_.sprites.size(), IM_COL32(255, 110, 200, 230));
     std::vector<bool> used(std::size(kCandidates), false);
     for (std::size_t i = 0; i < work_.sprites.size(); ++i) {
-        if (objectInfo(doc_.baseRom(), work_.sprites[i].id).move != ObjMove::Climber) continue;
+        if (objectInfo(doc_.baseRom(), work_.sprites[i].id, doc_.bank().objectEdits).move != ObjMove::Climber) continue;
         int pick = -1, bestScore = -1;
         for (std::size_t k = 0; k < std::size(kCandidates); ++k)
             if (!used[k] && score(kCandidates[k]) > bestScore) {
@@ -99,7 +99,7 @@ std::vector<ImU32> EditorApp::climberColours() const {
 void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const Sprite& s, int index, bool emphasise,
                                  Vec2 labelAt) {
     auto S = [&](Vec2 v) { return ImVec2(origin.x + v.x * zoom, origin.y + v.y * zoom); };
-    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     const bool editing = tool_ == Tool::EditRoute && selected_ == Pick{Kind::Object, index};
     const auto colours = climberColours();
     const ImU32 col = colours[static_cast<std::size_t>(index)];
@@ -200,7 +200,7 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
 void EditorApp::routeCanvasInput(Vec2 p, bool canvasHovered) {
     if (!selectedIsClimber()) return;
     const Sprite& s = work_.sprites[static_cast<std::size_t>(selected_.index)];
-    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     std::vector<RouteEntry>& route = workRoutes_.route(info.route);
     const RouteSimulation sim = routeSimFor(s);
 
@@ -254,7 +254,7 @@ void EditorApp::routeCanvasInput(Vec2 p, bool canvasHovered) {
 }
 
 void EditorApp::drawRoutePanel(const Sprite& s, int index) {
-    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+    const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     if (!workRoutes_.loaded || info.route < 0 || info.route >= kRouteCount) return;
     const bool editing = tool_ == Tool::EditRoute && selected_ == Pick{Kind::Object, index};
     std::vector<RouteEntry>& route = workRoutes_.route(info.route);
@@ -273,7 +273,7 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     std::vector<int> ids;
     const auto shared = workRoutes_.sharedWith(info.route);
     for (int id = 0x1C; id <= 0x41; ++id) {
-        const ObjectInfo o = objectInfo(doc_.baseRom(), static_cast<u8>(id));
+        const ObjectInfo o = objectInfo(doc_.baseRom(), static_cast<u8>(id), doc_.bank().objectEdits);
         if (o.move == ObjMove::Climber && std::find(shared.begin(), shared.end(), o.route) != shared.end()) ids.push_back(id);
     }
     std::string idList, roomList;

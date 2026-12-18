@@ -140,7 +140,7 @@ void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, fl
         }
         if (!full) continue;
         for (const auto& s : r.sprites) {
-            const std::string t = objectMapLabel(s.id);
+            const std::string t = objectMapLabel(s.id, doc_.bank().objectEdits);
             if (t.empty()) continue;
             // An object at nibble 2n stands in the middle of block n.
             Box b = boxAt(at(static_cast<float>(s.xy & 0x0F) + 1, static_cast<float>(s.xy >> 4) + 1), t);
@@ -522,7 +522,7 @@ void EditorApp::drawWorldMap() {
             ImGui::TextColored(ImVec4(1, 0.67f, 0.16f, 1), "Not linked to the map");
         for (const auto& s : r.sprites) {
             ImGui::Bullet();
-            ImGui::Text("$%02X %s", s.id, objectName(s.id));
+            ImGui::Text("$%02X %s", s.id, objectName(s.id, doc_.bank().objectEdits).c_str());
         }
         ImGui::EndTooltip();
     }

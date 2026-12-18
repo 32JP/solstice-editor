@@ -118,10 +118,9 @@ Tools > Fix block tile glitches in all rooms runs the same checks over the whole
 Objects: the ID list only offers objects that work (see `tools/gen_object_names.py`: defined in `bank_val.inc`, or
 commented out but marked "unused"). Indicators (View > Object indicators) show the room-data direction of objects that
 use it (not items, blocks, crystal balls or spike balls) and their behaviour: `?` random, `!` chases, arrows for back-and-forth movers and platforms, turning direction for $01/$02, the
-waypoint route of wall climbers, the Z range of spike balls and moving blocks, a down arrow for blocks that sink, and
-labels for staff pieces, keys, detonators, credits, hats and potions. Arrows have a dark outline and the Z range a dark
-background, so they show on any floor. The submenu switches each kind on or off (climber routes, starting direction,
-movement, special block marks, labels (object names, `climbs, route $xx`, the Z range), and Shadax at teleporter arrivals with his `from $xx` label); I hides them all and
+waypoint route of wall climbers, spike balls and moving blocks see-through at the lowest and the highest point they reach, a down arrow for blocks that sink, and
+labels for staff pieces, keys, detonators, credits, hats and potions. Arrows have a dark outline, so they show on any floor. The submenu switches each kind on or off (climber routes, starting direction,
+movement, special block marks, labels (object names, `climbs, route $xx`), and Shadax at teleporter arrivals with his `from $xx` label); I hides them all and
 turns the chosen ones back on. The choices are kept in the settings. Credit checkpoints (bank 0 `tbl_9674_credit_checkpoints`) follow
 the credits automatically and each credit can be placed only once; placing a second copy of a hat, potion, staff
 piece or the magic boots shows a warning that can be switched off (settings are stored in the user's SDL preferences folder).
@@ -219,6 +218,21 @@ screen's own tile set, right click to pick one), the sprite drawn over it (X, Y 
 and the two palettes; and the pause menu cheat (lives and potions it
 gives, and the B/Start sequence, up to 64 presses). `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
 addresses in `../_misc/documentation/extras.txt`.
+
+Tools > Edit objects... changes what some object IDs are, in every room they are in. The object lists, labels, world map
+and room pictures follow. It has three tabs, each row with the object's picture, the rooms it is in (click to open one)
+and Reset:
+- **Spike balls:** the lowest and highest Z of the moving ones ($14, $15, $17-$19), from 8 to 128.
+- **Hats & potions:** whether $C0-$CF and $DB-$EA are a hat or a green, yellow, purple or blue potion: what they give,
+  their picture and the screen shown when they are picked up. "Give placed ones the new item's colours" also changes the
+  colours in the rooms. Hats made into potions, or the reverse, need a small game fix that is added and removed
+  automatically (`../_misc/GAME_CODE_CHANGES.md` #4).
+- **Climbers:** which of the four climbing enemies' graphics (troll, ghost, skeleton, spider) $1C-$23 and $38-$41 use.
+  Their routes stay.
+
+The Objects tab has a button that opens the right tab for the object. Other objects cannot be changed.
+`core/object_edits.*`, `app/editor_objedit.cpp`, `tests/object_edits_test.cpp`; tables in
+`../_misc/documentation/object edits.txt`. For screenshots: `--edit-objects 0|1|2`.
 
 Rooms marked `*` in the list are modified; `~` means the room ID shares its data with another ID ("Make independent" splits it).
 File > Export/Import rooms (JSON) keeps your edits independent of the ROM, e.g. across rebuilds of the disassembly.

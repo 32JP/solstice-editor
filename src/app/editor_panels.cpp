@@ -436,9 +436,9 @@ void EditorApp::drawObjectsTab() {
         if (objectIdCombo("##id", s.id, idx, 270) && s.id != before) noteObjectIdChange(s.id, idx);
         if (!objectPlaceable(s.id))
             ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "This ID is not usable (crashes or glitches the game).");
-        const ObjectInfo info = objectInfo(doc_.baseRom(), s.id);
+        const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
         ImGui::PushTextWrapPos(0);
-        ImGui::TextDisabled("%s", objectName(s.id));
+        ImGui::TextDisabled("%s", objectName(s.id, doc_.bank().objectEdits).c_str());
         ImGui::PopTextWrapPos();
         drawObjectTriggerNote(idx);
 
@@ -478,6 +478,13 @@ void EditorApp::drawObjectsTab() {
             drawRoutePanel(s, idx);
         } else if (info.move == ObjMove::UpDown) {
             ui::textWrappedDisabled("Moves between Z %d and %d (floor = 8, 8 per block level).", info.zBottom, info.zTop);
+        }
+        {
+            const int editTab = isSpikeBall(s.id) ? 0 : itemIndex(s.id) >= 0 ? 1 : climberIndex(s.id) >= 0 ? 2 : -1;
+            if (editTab >= 0) {
+                if (ImGui::SmallButton(editTab == 0 ? "Change its heights..." : editTab == 1 ? "Change the item..." : "Change its graphics...")) openObjectEditWindow(editTab);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tools > Edit objects: changes this ID in every room.");
+            }
         }
         ImGui::Spacing();
         ImGui::PopID();

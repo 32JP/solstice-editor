@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
     int selectIndex = -1, selectObject = -1;
     bool editRoute = false, indicators = false, objectsTab = false, rules = false, teleporters = false, demos = false;
     std::string demoMovie;
-    int textTab = -1, extrasTab = -1;
+    int textTab = -1, extrasTab = -1, objEditTab = -1;
     std::string map, events;
     bool mapEdit = false;
     std::string mapImage;  // File > Export rooms as an image, to this file
@@ -74,6 +74,7 @@ int main(int argc, char** argv) {
         else if (a == "--teleporters") teleporters = true;
         else if (a == "--demos") demos = true;
         else if (a == "--text" && i + 1 < argc) textTab = std::atoi(argv[++i]);  // Edit text window, tab 0-6
+        else if (a == "--edit-objects" && i + 1 < argc) objEditTab = std::atoi(argv[++i]);  // Edit objects window, tab 0-2
         else if (a == "--extras" && i + 1 < argc) extrasTab = std::atoi(argv[++i]);  // Extras window, tab 0-3
         else if (a == "--demo-movie" && i + 1 < argc) demoMovie = argv[++i];
         else if (a == "--rules") rules = true;
@@ -151,6 +152,7 @@ int main(int argc, char** argv) {
             if (demos) app.openDemosWindow();
             if (textTab >= 0) app.openTextWindow(textTab);
             if (extrasTab >= 0) app.openExtrasWindow(extrasTab);
+            if (objEditTab >= 0) app.openObjectEditWindow(objEditTab);
             if (!demoMovie.empty()) app.importDemoMovie(demoMovie);
             if (rules) app.openRuleLists();
             if (mapZoom >= 0) app.setMapZoomLevel(mapZoom);

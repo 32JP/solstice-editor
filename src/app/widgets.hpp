@@ -1,5 +1,9 @@
 #pragma once
 // Small ImGui widgets for NES data. All return true when the value was changed.
+#include <array>
+#include <initializer_list>
+
+#include "core/object_edits.hpp"
 #include "core/room.hpp"
 #include "imgui.h"
 
@@ -21,6 +25,10 @@ bool intField(const char* label, u8& v, int minValue, int maxValue, float width 
 // unchecked, and keep their value.
 bool bitRow(const char* id, u8& bits, int count = 8, u8 enabledMask = 0xFF);
 bool tileGrid(const char* id, BlockTiles& tiles);   // 4x3 hex fields
+// An object's picture (core/object_edits.hpp) in its two colours and black. Pixels of `except`, the same picture drawn
+// `exceptDy` pixels lower, are left out.
+void objectPicture(ImDrawList* dl, const ObjectPicture& px, ImVec2 at, float scale, std::array<u8, 2> colours, float alpha,
+                   std::initializer_list<int> exceptDy = {});
 template <typename F>
 bool namedCombo(const char* label, u8& v, int count, F nameOf, float width = 220, int disabled = -1);  // `disabled`: this value is greyed out
 

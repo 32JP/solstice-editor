@@ -36,6 +36,7 @@ add_library(solcore STATIC
     src/core/png.cpp
     src/core/names.cpp
     src/core/objects.cpp
+    src/core/object_edits.cpp
     src/core/credits.cpp
     src/core/teleporters.cpp
     src/core/climber_routes.cpp
@@ -119,6 +120,7 @@ if(SOLSTICE_BUILD_EDITOR)
         src/app/editor_app.cpp
         src/app/editor_panels.cpp
         src/app/editor_objects.cpp
+        src/app/editor_objedit.cpp
         src/app/editor_project.cpp
         src/app/editor_routes.cpp
         src/app/editor_triggers.cpp
@@ -166,6 +168,9 @@ add_test(NAME tile_solver          COMMAND tile_solver_test "${SOLSTICE_ROM}" "$
 add_executable(objects_test tests/objects_test.cpp src/app/iso.cpp)
 target_link_libraries(objects_test PRIVATE soldoc solrender)
 add_test(NAME objects             COMMAND objects_test "${SOLSTICE_ROM}")
+add_executable(object_edits_test tests/object_edits_test.cpp src/app/iso.cpp)
+target_link_libraries(object_edits_test PRIVATE soldoc solrender)
+add_test(NAME object_edits        COMMAND object_edits_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(worldmap_test tests/worldmap_test.cpp)
 target_link_libraries(worldmap_test PRIVATE soldoc)
 add_test(NAME world_map           COMMAND worldmap_test "${SOLSTICE_ROM}")
@@ -204,9 +209,11 @@ set_tests_properties(expand_test_rom PROPERTIES FIXTURES_SETUP rom_256k)
 add_test(NAME roundtrip_identical_256k COMMAND soltool roundtrip "${SOLSTICE_ROM_256K}")
 add_test(NAME document_edit_save_256k COMMAND document_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}")
 add_test(NAME objects_256k COMMAND objects_test "${SOLSTICE_ROM_256K}")
+file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/256k")
+add_test(NAME object_edits_256k COMMAND object_edits_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
 add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
-set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k teleporters_match_game_256k cutscene_rooms_256k
+set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
 
 add_executable(asm_project_test tests/asm_project_test.cpp)
