@@ -46,11 +46,11 @@ jobs:
         if: matrix.name == 'windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: UCRT64
           path-type: inherit   # keeps the runner's Python on PATH
           install: >-
-            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-SDL2 zip
+            mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-sdl2-compat mingw-w64-ucrt-x86_64-nlohmann-json zip
       - name: Install tools (Linux)
         if: matrix.name == 'linux'
         run: sudo apt-get update && sudo apt-get install -y ninja-build libsdl2-dev nlohmann-json3-dev cc65 lua5.3
@@ -67,6 +67,18 @@ jobs:
         run: cmake --build build
       - name: Test
         run: ctest --test-dir build --output-on-failure --timeout 900
+
+      - name: Check that the programs need no DLLs of MSYS2
+        if: matrix.name == 'windows'
+        run: |
+          for exe in build/soledit.exe build/soltool.exe; do
+            dlls=$(objdump -p "$exe" | sed -n 's/.*DLL Name: //p' | tr -d '\r')
+            test -n "$dlls"
+            echo "$exe:" $dlls
+            for dll in $dlls; do
+              if [ -e "$MINGW_PREFIX/bin/$dll" ]; then echo "$exe needs $dll"; exit 1; fi
+            done
+          done
 
       - name: Package
         run: |

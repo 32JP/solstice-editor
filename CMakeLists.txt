@@ -11,7 +11,7 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-# Installed, or else downloaded (MSYS2 has no package of it for MinGW64 any more).
+# Installed, or else downloaded (MSYS2's deprecated MINGW64 environment has no package of it any more).
 find_package(nlohmann_json 3.10 QUIET)
 if(NOT nlohmann_json_FOUND)
     include(FetchContent)

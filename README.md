@@ -27,11 +27,11 @@ Read ([**this**](https://docs.google.com/document/d/1lrKff6Cgghnme_sd0-4HXyLsk5Y
 
 ## Build
 
-Windows (MSYS2 MinGW64):
+Windows (MSYS2 UCRT64):
 
 ```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2
-export PATH=/c/msys64/mingw64/bin:$PATH
+pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-sdl2-compat mingw-w64-ucrt-x86_64-nlohmann-json
+export PATH=/c/msys64/ucrt64/bin:$PATH
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -39,6 +39,8 @@ ctest --test-dir build --output-on-failure
 
 Linux: `apt install g++ cmake ninja-build libsdl2-dev nlohmann-json3-dev`; macOS: `brew install cmake ninja sdl2
 nlohmann-json`. Then the same cmake commands.
+
+An existing MINGW64 setup still works, but MSYS2 has deprecated it; use a new build folder when changing over.
 
 On MinGW the executables are linked statically (runtime + SDL2), so they run from Explorer without MSYS2 on PATH;
 set `-DSOLSTICE_STATIC_RUNTIME=OFF` to link dynamically instead. The first configure downloads Dear ImGui 1.91.8 from GitHub, and nlohmann-json 3.12.0 when it is not installed. Configure with `-DSOLSTICE_BUILD_EDITOR=OFF` to build only the command-line tools.
