@@ -30,7 +30,7 @@ Read ([**this**](https://docs.google.com/document/d/1lrKff6Cgghnme_sd0-4HXyLsk5Y
 Windows (MSYS2 MinGW64):
 
 ```bash
-pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2 mingw-w64-x86_64-nlohmann-json
+pacman -S mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja mingw-w64-x86_64-SDL2
 export PATH=/c/msys64/mingw64/bin:$PATH
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build
@@ -41,7 +41,7 @@ Linux: `apt install g++ cmake ninja-build libsdl2-dev nlohmann-json3-dev`; macOS
 nlohmann-json`. Then the same cmake commands.
 
 On MinGW the executables are linked statically (runtime + SDL2), so they run from Explorer without MSYS2 on PATH;
-set `-DSOLSTICE_STATIC_RUNTIME=OFF` to link dynamically instead. The first configure downloads Dear ImGui 1.91.8 from GitHub. Configure with `-DSOLSTICE_BUILD_EDITOR=OFF` to build only the command-line tools.
+set `-DSOLSTICE_STATIC_RUNTIME=OFF` to link dynamically instead. The first configure downloads Dear ImGui 1.91.8 from GitHub, and nlohmann-json 3.12.0 when it is not installed. Configure with `-DSOLSTICE_BUILD_EDITOR=OFF` to build only the command-line tools.
 
 The tests need the ROM and the disassembly: by default `../_solstice.nes` and `..` (the editor checked out inside
 the disassembly folder); set `-DSOLSTICE_ROM=<rom>` and `-DSOLSTICE_DISASM=<folder>` otherwise. The disassembly's

@@ -11,7 +11,16 @@ else()
     add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
-find_package(nlohmann_json 3.10 REQUIRED)
+# Installed, or else downloaded (MSYS2 has no package of it for MinGW64 any more).
+find_package(nlohmann_json 3.10 QUIET)
+if(NOT nlohmann_json_FOUND)
+    include(FetchContent)
+    set(JSON_SystemInclude ON CACHE INTERNAL "")
+    FetchContent_Declare(nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+    FetchContent_MakeAvailable(nlohmann_json)
+endif()
 
 # MinGW: link the GCC/C++/pthread runtimes statically so the executables run without
 # MSYS2's bin folder on PATH (otherwise libgcc_s_seh-1.dll / libstdc++-6.dll are required).
