@@ -1,6 +1,7 @@
 #include "core/climber_routes.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include <map>
 #include <set>
@@ -54,7 +55,7 @@ RouteSimulation simulateClimberRoute(const std::vector<RouteEntry>& route, int s
     const int n = static_cast<int>(route.size());
     std::set<std::tuple<int, int, int>> seen;
     int idx = sim.start;
-    for (int guard = 0; guard < 64; ++guard) {
+    for (int guard = 0; guard < 64 + 2 * n; ++guard) {
         if (!seen.insert({sim.segments.empty() ? -1 - idx : idx, x, y}).second) {  // the first step differs
             sim.closed = true;
             break;
@@ -91,6 +92,43 @@ RouteSimulation simulateClimberRoute(const std::vector<RouteEntry>& route, int s
         idx = (idx + 1) % n;
     }
     return sim;
+}
+
+RouteExtension extendRouteTo(const std::vector<RouteEntry>& route, int startDir, int startX, int startY, int maxX, int maxY,
+                             int x, int y) {
+    RouteExtension out;
+    out.startDir = startDir;
+    int px = startX, py = startY, last = -1;
+    if (!route.empty()) {
+        if (std::none_of(route.begin(), route.end(), [&](const RouteEntry& e) { return e.dir == startDir; }))
+            out.startDir = route.front().dir;
+        const RouteSimulation sim = simulateClimberRoute(route, out.startDir, startX, startY, maxX, maxY);
+        const int si = sim.firstSegmentOf(static_cast<int>(route.size()) - 1);
+        if (si >= 0) {
+            px = sim.segments[static_cast<std::size_t>(si)].x1;
+            py = sim.segments[static_cast<std::size_t>(si)].y1;
+        } else {  // not reached (yet): where the values say it is
+            for (const RouteEntry& e : route) ((e.dir & 1) ? px : py) = e.value;
+        }
+        last = route.back().dir;
+    }
+    // Walking towards smaller coordinates it turns 2 pixels early; the game compares multiples of 4.
+    const int dx = x - (px & ~3), dy = y - (py & ~3);
+    const RouteEntry alongX{dx > 0 ? 1 : 3, x}, alongY{dy > 0 ? 0 : 2, y};
+    const bool walkX = std::abs(dx) > 4, walkY = std::abs(dy) > 4;
+    if (walkX && walkY) {
+        // The longer way first, but not straight back where it came from.
+        bool xFirst = std::abs(dx) >= std::abs(dy);
+        const int opposite = last < 0 ? -1 : last ^ 2;
+        if ((xFirst ? alongX : alongY).dir == opposite) xFirst = !xFirst;
+        out.entries = xFirst ? std::vector<RouteEntry>{alongX, alongY} : std::vector<RouteEntry>{alongY, alongX};
+    } else if (walkX) {
+        out.entries = {alongX};
+    } else if (walkY) {
+        out.entries = {alongY};
+    }
+    if (route.empty() && !out.entries.empty()) out.startDir = out.entries.front().dir;
+    return out;
 }
 
 namespace {

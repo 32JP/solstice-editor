@@ -65,7 +65,7 @@ Every change is re-rendered through the game's own code, so the canvas shows exa
 |---|---|
 | V / C | Select blocks / Select objects (only one kind can be selected at a time) |
 | B / N / J | Add block / Add special block / Add object (Esc or right-click returns to selecting) |
-| R (climber selected) | Edit route mode: drag the numbered turning points; R or Esc when done |
+| R (climber selected) | Edit route mode: drag the numbered turning points, right-drag the climber itself; R or Esc when done |
 | Click, drag | Select, then drag across the floor at the same height |
 | Drag on empty space | Select everything inside the box; Ctrl/Shift+click adds or removes one item |
 | Arrows | Move selection (Right/Left = X, Down/Up = Y; objects move half a block); Shift+Up/Down or mouse wheel = Z |
@@ -137,6 +137,14 @@ Select a climber and press Edit route (R) to drag its numbered turning points (o
 objects never changes a route); the Objects tab lists the entries (direction, X/Y to turn at, then "End, back to
 entry 1": the $FF byte) and which other rooms use the same route. All routes share 120 bytes, which the original fills, so
 remove entries (marked "not reached" where unused) before adding new ones.
+In that mode the Objects tab also has Clear, which empties the route (it asks first when other climbers use the same one),
+"Add entry to the list", and "Add entries via room editor": while that is on (the button is purple and says "Done adding
+entries"), every click in the room adds the next point of the route, with the direction set so that the climber walks
+there. Points snap to half blocks. A point off to the side takes two entries, because climbers only walk along X or Y; a white line shows what a
+click adds. The first point also sets the climber's own direction. After the last entry the route starts again at
+entry 1, so click where the climber starts to close it. Esc or the button ends adding.
+A climber whose route has no entry for its direction (such as a cleared route) is reported under Checks: the game then
+reads past the end of the route.
 
 Keys, detonators and staff pieces: the Room tab's "Hidden exits" and the Objects tab's "Hidden objects"
 set which exits/objects they hide or reveal (6 and 5 staff pieces checks, one room each, confirmed with a

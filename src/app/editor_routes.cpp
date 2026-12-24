@@ -36,7 +36,31 @@ void EditorApp::enterRouteMode() {
     if (!selectedIsClimber()) return;
     setTool(Tool::EditRoute);
     focusObjectsTab_ = true;
-    setStatus("Route editing: drag the numbered turning points. Esc or R when done.");
+    setStatus("Route editing: drag the numbered turning points, right-drag the climber. Esc or R when done.");
+}
+
+void EditorApp::setRouteAdding(bool on) {
+    const bool was = routeAddFor_.kind != Kind::None;
+    routeAddFor_ = on ? selected_ : Pick{};
+    routeGhost_.clear();
+    routeHover_ = -1;
+    if (on) setStatus("Click in the room to add route entries. Click where the climber starts to close the route.");
+    else if (was) setStatus("Done adding route entries.");
+}
+
+void EditorApp::routeFloorPoint(Vec2 p, int& x, int& y) const {
+    // The highest block top under the mouse, else the floor (its nearest point when the mouse is outside).
+    for (int level = 6; level >= 0; --level) {
+        const Vec2 c = iso_.objectCellAt(work_.size, {p.x, p.y - 4.f}, static_cast<float>(level));
+        int lo = static_cast<int>(std::lround(c.x)), hi = static_cast<int>(std::lround(c.y));
+        const RoomDims d = iso_.dims(work_.size);
+        const int loMax = std::min(2 * (d.y - 1), (kRouteMaxCoordinate - 12) / 8), hiMax = std::min(2 * (d.x - 1), (kRouteMaxCoordinate - 12) / 8);
+        if (level > 0 && (lo < 0 || hi < 0 || lo > loMax || hi > hiMax)) continue;
+        x = std::clamp(hi, 0, hiMax) * 8 + 12;
+        y = std::clamp(lo, 0, loMax) * 8 + 12;
+        const int z = level * 8 + 8;
+        if (level == 0 || climberRestZ(work_, x, y, z) == z) return;
+    }
 }
 
 RouteSimulation EditorApp::routeSimFor(const Sprite& s) const {
@@ -122,8 +146,39 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
 
     const RouteSimulation sim = routeSimFor(s);
     char text[64];
+    // What a click would add ("Add entries via room editor"): drawn last, on top.
+    auto ghost = [&] {
+        if (!editing || !routeAdding() || routeMoving_) return;
+        const ImU32 white = IM_COL32(255, 255, 255, 255);
+        for (const auto& seg : routeGhost_) {
+            std::vector<ImVec2> pts;
+            for (const auto& q : seg.path) pts.push_back(S(routePoint(q.x, q.y, q.z)));
+            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), shade, 0, thick + 2.f);
+            dl->AddPolyline(pts.data(), static_cast<int>(pts.size()), white, 0, thick);
+        }
+        for (std::size_t i = 0; i < routeGhost_.size(); ++i) {
+            const RouteSegment& seg = routeGhost_[i];
+            const ImVec2 c = S(routePoint(seg.x1, seg.y1, seg.z1));
+            const float r = 5.5f + zoom * 1.5f;
+            dl->AddCircleFilled(c, r + 1.5f, shade);
+            dl->AddCircleFilled(c, r, white);
+            char num[16];
+            std::snprintf(num, sizeof num, "%d", routeGhostEntry_ + static_cast<int>(i) + 1);
+            const ImVec2 sz = ImGui::CalcTextSize(num);
+            dl->AddText(ImVec2(c.x - sz.x / 2, c.y - sz.y / 2), IM_COL32(0, 0, 0, 255), num);
+        }
+    };
     if (sim.start < 0) {
-        std::snprintf(text, sizeof text, "route $%02X: no %s entry", info.route, kDirShort[(s.dirZ >> 4) & 3]);
+        if (editing) {  // where the first entry starts from
+            const int z = climberRestZ(work_, objectGameX(s.xy), objectGameY(s.xy), objectGameZ(s.dirZ));
+            const ImVec2 c = S(routePoint(objectGameX(s.xy), objectGameY(s.xy), z));
+            const float r = 2.2f * zoom;
+            dl->AddRectFilled(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), col);
+            dl->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), shade);
+        }
+        ghost();
+        if (workRoutes_.route(info.route).empty()) std::snprintf(text, sizeof text, "route $%02X: no entries", info.route);
+        else std::snprintf(text, sizeof text, "route $%02X: no %s entry", info.route, kDirShort[(s.dirZ >> 4) & 3]);
         label(text, labelAt, IM_COL32(255, 90, 90, 255));
         return;
     }
@@ -131,7 +186,11 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
     // Path: dark underlay, colour on top, an arrowhead in the middle of each leg (walking direction).
     // Each leg follows the height: straight up where the climber climbs a block, down where it
     // walks off one.
+    // While entries are being added, only up to the last one: the way back to entry 1 is not made yet.
+    const int lastEntry = static_cast<int>(workRoutes_.route(info.route).size()) - 1;
+    const int lastSeg = editing && routeAdding() ? sim.firstSegmentOf(lastEntry) : -1;
     for (const auto& seg : sim.segments) {
+        if (lastSeg >= 0 && &seg - sim.segments.data() > lastSeg) break;
         std::vector<ImVec2> pts;
         for (const auto& q : seg.path) pts.push_back(S(routePoint(q.x, q.y, q.z)));
         if (pts.size() < 2) pts.push_back(pts.empty() ? S(routePoint(seg.x1, seg.y1, seg.z1)) : pts.back());
@@ -192,9 +251,11 @@ void EditorApp::drawClimberRoute(ImDrawList* dl, Vec2 origin, float zoom, const 
             dl->AddCircleFilled(S(pt), 1.8f * zoom, col);
         }
     }
+    ghost();
     if (!drawing_.labels) return;
-    std::snprintf(text, sizeof text, "climbs, route $%02X%s", info.route, sim.stuck ? " (walks into wall)" : "");
-    label(text, labelAt, sim.stuck ? IM_COL32(255, 120, 90, 255) : col);
+    const bool stuck = sim.stuck && lastSeg < 0;  // an unfinished route is not a mistake
+    std::snprintf(text, sizeof text, "climbs, route $%02X%s", info.route, stuck ? " (walks into wall)" : "");
+    label(text, labelAt, stuck ? IM_COL32(255, 120, 90, 255) : col);
 }
 
 void EditorApp::routeCanvasInput(Vec2 p, bool canvasHovered) {
@@ -202,6 +263,36 @@ void EditorApp::routeCanvasInput(Vec2 p, bool canvasHovered) {
     const Sprite& s = work_.sprites[static_cast<std::size_t>(selected_.index)];
     const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     std::vector<RouteEntry>& route = workRoutes_.route(info.route);
+
+    // The right button moves the climber itself.
+    if (routeMoving_) {
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+            routeMoving_ = dragging_ = false;
+            return;
+        }
+        int lo, hi, zz;
+        pickPos(selected_, lo, hi, zz);
+        const Vec2 c = iso_.objectCellAt(work_.size, p, static_cast<float>(zz));
+        moveSelection(static_cast<int>(std::lround(c.x - dragOffset_.x)) - lo, static_cast<int>(std::lround(c.y - dragOffset_.y)) - hi, 0);
+        return;
+    }
+    if (canvasHovered && routeDrag_ < 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Right)) {
+        const Vec2 o = objectBox(selected_.index);
+        if (p.x >= o.x && p.x < o.x + 16 && p.y >= o.y && p.y < o.y + 32) {
+            setSelection({selected_}, selected_);  // only the climber
+            int lo, hi, zz;
+            pickPos(selected_, lo, hi, zz);
+            const Vec2 c = iso_.objectCellAt(work_.size, p, static_cast<float>(zz));
+            dragOffset_ = {c.x - static_cast<float>(lo), c.y - static_cast<float>(hi)};
+            routeMoving_ = dragging_ = true;  // one undo step for the whole drag
+            routeHover_ = -1;
+            return;
+        }
+    }
+    if (routeAdding()) {
+        routeAddInput(p, canvasHovered);
+        return;
+    }
     const RouteSimulation sim = routeSimFor(s);
 
     if (routeDrag_ >= 0) {
@@ -253,6 +344,51 @@ void EditorApp::routeCanvasInput(Vec2 p, bool canvasHovered) {
     }
 }
 
+void EditorApp::routeAddInput(Vec2 p, bool canvasHovered) {
+    routeGhost_.clear();
+    routeHover_ = -1;
+    if (!canvasHovered) return;
+    Sprite& s = work_.sprites[static_cast<std::size_t>(selected_.index)];
+    const int number = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits).route;
+    std::vector<RouteEntry>& route = workRoutes_.route(number);
+    int x = 0, y = 0;
+    routeFloorPoint(p, x, y);
+    const RoomDims dims = iso_.dims(work_.size);
+    const RouteExtension ext = extendRouteTo(route, (s.dirZ >> 4) & 3, objectGameX(s.xy), objectGameY(s.xy), dims.x * 16 - 4,
+                                             dims.y * 16 - 4, x, y);
+    const bool click = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (ext.entries.empty()) {
+        if (click) setStatus("The route is at this point already.");
+        return;
+    }
+    if (workRoutes_.bytesUsed() + static_cast<int>(ext.entries.size()) > workRoutes_.poolSize) {
+        ImGui::SetTooltip("No room for more entries: the routes use %d of %d bytes.", workRoutes_.bytesUsed(), workRoutes_.poolSize);
+        if (click) setStatus("No room for more route entries. Remove entries from this or another route first.", true);
+        return;
+    }
+    // Tried on the working copy; taken back unless it is clicked.
+    const std::size_t before = route.size();
+    const u8 dirBefore = s.dirZ;
+    route.insert(route.end(), ext.entries.begin(), ext.entries.end());
+    s.dirZ = static_cast<u8>((s.dirZ & 0xCF) | (ext.startDir << 4));
+    const RouteSimulation sim = routeSimFor(s);
+    bool reached = true;
+    routeGhostEntry_ = static_cast<int>(before);
+    for (std::size_t e = before; e < route.size(); ++e) {
+        const int si = sim.firstSegmentOf(static_cast<int>(e));
+        if (si < 0 || sim.segments[static_cast<std::size_t>(si)].stuck) reached = false;
+        else routeGhost_.push_back(sim.segments[static_cast<std::size_t>(si)]);
+    }
+    if (!reached) ImGui::SetTooltip("Not reached: the climber walks into a wall before this.");
+    if (click && reached) {
+        routeGhost_.clear();
+        return;
+    }
+    if (click) setStatus("Not added: the climber walks into a wall before it gets there. Fix the entries before it first.", true);
+    route.resize(before);
+    s.dirZ = dirBefore;
+}
+
 void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     const ObjectInfo info = objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits);
     if (!workRoutes_.loaded || info.route < 0 || info.route >= kRouteCount) return;
@@ -262,8 +398,14 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
 
     ImGui::TextColored(ImVec4(1, 0.75f, 0.9f, 1), "Wall climber route $%02X", info.route);
     ImGui::SameLine();
+    bool clear = false;
     if (editing) {
         if (ImGui::SmallButton("Done (Esc)")) setTool(Tool::SelectObjects);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(route.empty());
+        clear = ImGui::SmallButton("Clear");
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Removes all entries of this route.");
     } else if (ImGui::SmallButton("Edit route (R)")) {
         selected_ = {Kind::Object, index};
         enterRouteMode();
@@ -289,6 +431,21 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     for (int r : rooms) {
         std::snprintf(b, sizeof b, "%s$%02X", roomList.empty() ? "" : ", ", r);
         roomList += b;
+    }
+    if (clear) {
+        const auto doClear = [this, number = info.route] {
+            workRoutes_.route(number).clear();
+            routeDrag_ = routeHover_ = -1;
+            setStatus("Route cleared. Give it new entries: climbers without a route go astray in the game.");
+        };
+        if (rooms.empty()) {
+            doClear();
+        } else {
+            std::snprintf(b, sizeof b, "$%02X", info.route);
+            askConfirm(std::string("Climber route ") + b + " is also used by other climbers, in room" + (rooms.size() > 1 ? "s " : " ") + roomList +
+                           ". Clearing it removes their route too.",
+                       doClear, "Clear anyway");
+        }
     }
     ImGui::PushTextWrapPos(0);
     ImGui::TextDisabled("Used by object ID%s %s.", ids.size() > 1 ? "s" : "", idList.c_str());
@@ -321,8 +478,10 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
         ImGui::SetNextItemWidth(90);
         int v = e.value;
         if (ImGui::InputInt("##v", &v, 4, 16)) e.value = roundTo4(static_cast<float>(v));
-        ImGui::SameLine();
-        if (route.size() > 1 && ImGui::SmallButton("x")) remove = k;
+        if (route.size() > 1) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) remove = k;
+        }
         if (!reached) {
             ImGui::SameLine();
             ImGui::TextDisabled("not reached");
@@ -334,15 +493,28 @@ void EditorApp::drawRoutePanel(const Sprite& s, int index) {
     ImGui::TextDisabled("   End, back to entry 1");
     const int used = workRoutes_.bytesUsed();
     ImGui::BeginDisabled(used >= workRoutes_.poolSize);
-    if (ImGui::SmallButton("Add entry")) {
+    if (ImGui::SmallButton("Add entry to the list")) {
         RouteEntry e;
         e.dir = route.empty() ? 0 : (route.back().dir + 1) & 3;
         e.value = 64;
         route.push_back(e);
     }
     ImGui::EndDisabled();
+    if (editing && routeAdding()) {
+        ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(125, 55, 200, 255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(150, 80, 225, 255));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(105, 40, 175, 255));
+        if (ImGui::SmallButton("Done adding entries")) setRouteAdding(false);
+        ImGui::PopStyleColor(3);
+    } else {
+        ImGui::BeginDisabled(used >= workRoutes_.poolSize);
+        if (ImGui::SmallButton("Add entries via room editor")) setRouteAdding(true);
+        ImGui::EndDisabled();
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip(used >= workRoutes_.poolSize ? "No room: remove entries from this or another route first."
+                                                           : "Click in the room to add the next points of the route.");
+    }
     ImGui::EndDisabled();
-    ImGui::SameLine();
     ImGui::TextDisabled("route data %d / %d bytes (all routes)", used, workRoutes_.poolSize);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("All 18 routes share %d bytes in bank %d. Entries marked \"not reached\" can be\n"

@@ -87,6 +87,16 @@ struct RouteSimulation {
 // x/y: the climber's game coordinates; maxX/maxY: the far walls (room size * 16 - 4).
 RouteSimulation simulateClimberRoute(const std::vector<RouteEntry>& route, int startDir, int x, int y, int maxX, int maxY);
 
+// The entries to add at the end of `route` so that the climber walks on from its last turning point (from where it
+// is placed while the route is empty) to game x/y (multiples of 4): one, or two when the point is off to the side.
+// Offsets of 4 or less are left out; no entries: it is there already.
+struct RouteExtension {
+    std::vector<RouteEntry> entries;
+    int startDir = 0;  // the direction the climber must be placed with to start on the route
+};
+RouteExtension extendRouteTo(const std::vector<RouteEntry>& route, int startDir, int startX, int startY, int maxX, int maxY,
+                             int x, int y);
+
 // Adds heights to a simulated route: the climber falls onto whatever is below it, and climbs
 // (Z+1 per frame, bank 0 $9FEF) while a block is in its way. startZ: placed game Z.
 void followClimberTerrain(RouteSimulation& sim, const Room& room, int startZ);

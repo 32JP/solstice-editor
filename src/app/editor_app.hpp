@@ -348,8 +348,16 @@ private:
     ClimberRoutes workRoutes_;
     int routeDrag_ = -1, routeHover_ = -1;  // route entry being dragged / under the mouse
     int routeDragLevel_ = 0;                // height (block level) of the dragged point when grabbed
+    bool routeAdding() const { return tool_ == Tool::EditRoute && selected_ == routeAddFor_ && selected_.kind == Kind::Object; }
+    void setRouteAdding(bool on);
+    void routeAddInput(Vec2 p, bool canvasHovered);
+    void routeFloorPoint(Vec2 p, int& x, int& y) const;  // game X/Y (half-block steps) of the surface under the mouse
+    Pick routeAddFor_;                       // "Add entries via room editor" is on for this climber
+    std::vector<RouteSegment> routeGhost_;   // what a click would add, and the number of its first entry
+    int routeGhostEntry_ = 0;
+    bool routeMoving_ = false;               // the climber is dragged with the right button
     bool pendingRouteMode_ = false;
-    bool focusObjectsTab_ = false;  // show the Objects tab (route list) on the next frame  // route entry being dragged / under the mouse
+    bool focusObjectsTab_ = false;  // show the Objects tab (route list) on the next frame
     void addObjectAt(int lo, int hi, int z);
     // Rooms (other than `room`/`sprite`) where object `id` is placed.
     std::vector<int> roomsWithObject(u8 id, int room, int sprite) const;
@@ -455,7 +463,7 @@ private:
     void renderExitVariant();
     void exitVariantsOf(int id, RoomRender& shown, RoomRender& hidden);  // conditional exits all open / all closed
     void syncTriggersWithObjects();  // rules follow moved/removed objects; detonator pairs
-    void askConfirm(std::string text, std::function<void()> action);
+    void askConfirm(std::string text, std::function<void()> action, std::string yes = "Yes");
     void drawConfirmPopup();
     struct StatusPiece {
         std::string text;
@@ -469,7 +477,7 @@ private:
     void drawRuleListWindows();
     bool showExitRules_ = false, showObjectRules_ = false;
     int focusTab_ = -1;
-    std::string confirmText_;
+    std::string confirmText_, confirmYes_;
     std::function<void()> confirmAction_;
     bool openConfirmPopup_ = false;
     // Object ID picker: placeable IDs only; credits used elsewhere are disabled. sprite = -1 for new objects.

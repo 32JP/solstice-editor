@@ -1,7 +1,9 @@
 #include "core/lint.hpp"
 
+#include "core/climber_routes.hpp"
 #include "core/objects.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -74,6 +76,19 @@ std::vector<LintIssue> lintRoom(const RoomBank& bank, int roomId, const Rom* rom
     }
     if (r.sprites.size() > 3)
         out.push_back({L::Error, fmt("%d objects; the game has slots for 3.", static_cast<int>(r.sprites.size()))});
+    if (rom && bank.routes.loaded && played)
+        for (std::size_t i = 0; i < r.sprites.size(); ++i) {
+            // The game looks for the entry without stopping at the end of the route.
+            const ObjectInfo info = objectInfo(*rom, r.sprites[i].id, bank.objectEdits);
+            if (info.move != ObjMove::Climber || info.route < 0 || info.route >= kRouteCount) continue;
+            const int dir = (r.sprites[i].dirZ >> 4) & 3;
+            const auto& route = bank.routes.route(info.route);
+            if (std::any_of(route.begin(), route.end(), [&](const RouteEntry& e) { return e.dir == dir; })) continue;
+            static const char* const kDirs[4] = {"SE", "SW", "NW", "NE"};
+            out.push_back({L::Error, fmt("Object %d: climber route $%02X has no ", static_cast<int>(i + 1), info.route) +
+                                         (route.empty() ? std::string("entries") : std::string(kDirs[dir]) + " entry to start with") +
+                                         ": the climber goes astray and can freeze the game."});
+        }
     if (const int n = played ? teleporterCount(r) : 0; n > 1)
         out.push_back({L::Warning, fmt("%d teleporters in this room: the game sends all of them to the same place.", n)});
     else if (n == 1 && bank.teleporters.loaded && teleporterPairOf(bank, bank.teleporters, roomId) < 0)

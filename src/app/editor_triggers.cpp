@@ -75,7 +75,8 @@ bool EditorApp::triggerItemCombo(const char* id, u8& item, float width) {
     return changed;
 }
 
-void EditorApp::askConfirm(std::string text, std::function<void()> action) {
+void EditorApp::askConfirm(std::string text, std::function<void()> action, std::string yes) {
+    confirmYes_ = std::move(yes);
     confirmText_ = std::move(text);
     confirmAction_ = std::move(action);
     openConfirmPopup_ = true;
@@ -91,7 +92,7 @@ void EditorApp::drawConfirmPopup() {
     ImGui::TextUnformatted(confirmText_.c_str());
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
-    if (ImGui::Button("Yes", ImVec2(120, 0))) {
+    if (ImGui::Button(confirmYes_.c_str(), ImVec2(120, 0))) {
         if (confirmAction_) confirmAction_();
         confirmAction_ = nullptr;
         ImGui::CloseCurrentPopup();

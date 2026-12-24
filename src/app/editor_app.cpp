@@ -705,7 +705,11 @@ void EditorApp::setTool(Tool t) {
     tool_ = t;
     // Blocks and objects are never selected at the same time.
     const bool objects = t == Tool::SelectObjects || t == Tool::AddObject || t == Tool::EditRoute;
-    if (t != Tool::EditRoute) routeDrag_ = routeHover_ = -1;
+    if (t != Tool::EditRoute) {
+        routeDrag_ = routeHover_ = -1;
+        routeMoving_ = false;
+        setRouteAdding(false);
+    }
     if (objectLike(selected_.kind) != objects) selected_ = {};
     if (objectLike(hovered_.kind) != objects) hovered_ = {};
 }
@@ -795,8 +799,10 @@ void EditorApp::handleShortcuts() {
         if (tool_ == Tool::EditRoute) setTool(Tool::SelectObjects);
         else enterRouteMode();
     }
-    if (ImGui::IsKeyPressed(ImGuiKey_Escape) && !mapEdit_) {
+    const bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);  // Esc closes that
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape) && !mapEdit_ && !(popup && tool_ == Tool::EditRoute)) {
         if (tool_ == Tool::AddBlock || tool_ == Tool::AddSpecial) setTool(Tool::SelectBlocks);
+        else if (routeAdding()) setRouteAdding(false);
         else if (tool_ == Tool::AddObject || tool_ == Tool::EditRoute) setTool(Tool::SelectObjects);
         else setSelection({}, {});
     }
@@ -1412,7 +1418,8 @@ void EditorApp::drawToolbar() {
             enterRouteMode();
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Drag the numbered turning points of the selected wall climber's route.\n"
+            ImGui::SetTooltip("Drag the numbered turning points of the selected wall climber's route;\n"
+                              "the right button drags the climber itself.\n"
                               "Routes are shared by every climber with the same route number.");
         ImGui::SameLine();  // stay on the toolbar row, or the canvas jumps down when a climber is selected
     }
