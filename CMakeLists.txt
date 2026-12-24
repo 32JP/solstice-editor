@@ -149,7 +149,8 @@ if(SOLSTICE_BUILD_EDITOR)
         target_link_libraries(soledit PRIVATE SDL2::SDL2main)
     endif()
     if(WIN32)
-        set_target_properties(soledit PROPERTIES WIN32_EXECUTABLE $<CONFIG:Release>)
+        # Debug too: a console program opens an empty command prompt next to the editor.
+        set_target_properties(soledit PROPERTIES WIN32_EXECUTABLE ON)
     endif()
 endif()
 

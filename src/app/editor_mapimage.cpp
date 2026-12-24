@@ -21,13 +21,22 @@ constexpr int kImgW = 256, kImgH = 240;
 constexpr long long kMaxPixels = 400LL * 1000 * 1000;  // 1.6 GB of pixels: more than that is not worth trying
 
 // Draws the triangles of an ImDrawList into an 0xAARRGGBB image (the same picture the GPU would draw:
-// vertex colours times the font atlas, blended over what is there).
-void rasterize(const ImDrawList& dl, std::vector<std::uint32_t>& px, int w, int h) {
-    unsigned char* tex = nullptr;
-    int tw = 0, th = 0;
-    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&tex, &tw, &th);
+// vertex colours times the texture, blended over what is there). The texture is the font atlas, or `picture`
+// where the list draws that one.
+struct Picture {
+    ImTextureID id{};
+    std::vector<unsigned char> rgba;
+    int w = 0, h = 0;
+};
+void rasterize(const ImDrawList& dl, const Picture& picture, std::vector<std::uint32_t>& px, int w, int h) {
+    unsigned char* atlas = nullptr;
+    int atlasW = 0, atlasH = 0;
+    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&atlas, &atlasW, &atlasH);
     for (const ImDrawCmd& cmd : dl.CmdBuffer) {
         if (cmd.UserCallback) continue;
+        const bool usesPicture = !picture.rgba.empty() && cmd.GetTexID() == picture.id;
+        const unsigned char* tex = usesPicture ? picture.rgba.data() : atlas;
+        const int tw = usesPicture ? picture.w : atlasW, th = usesPicture ? picture.h : atlasH;
         for (unsigned e = 0; e + 2 < cmd.ElemCount; e += 3) {
             const ImDrawVert* v[3];
             for (int k = 0; k < 3; ++k) v[k] = &dl.VtxBuffer[static_cast<int>(cmd.VtxOffset + dl.IdxBuffer[static_cast<int>(cmd.IdxOffset + e) + k])];
@@ -85,6 +94,7 @@ void rasterize(const ImDrawList& dl, std::vector<std::uint32_t>& px, int w, int 
 // A draw list for drawing outside the window (into the exported image), with nothing clipped.
 struct OffscreenList {
     ImDrawList dl{ImGui::GetDrawListSharedData()};
+    Picture picture;  // the one texture besides the font that is drawn
     OffscreenList() { reset(); }
     void reset() {
         dl._ResetForNewFrame();
@@ -92,7 +102,7 @@ struct OffscreenList {
         dl.PushClipRect(ImVec2(-1e7f, -1e7f), ImVec2(1e7f, 1e7f));
     }
     void drawInto(std::vector<std::uint32_t>& px, int w, int h) {
-        rasterize(dl, px, w, h);
+        rasterize(dl, picture, px, w, h);
         reset();
     }
 };
@@ -446,6 +456,13 @@ bool EditorApp::writeMapImage(std::string* message) {
         std::vector<std::uint32_t> px(static_cast<std::size_t>(w) * static_cast<std::size_t>(h), 0xFF000000u);
         auto S = [&](float x, float y) { return ImVec2((x - static_cast<float>(ox)) * zf, (y - static_cast<float>(oy)) * zf); };
         OffscreenList list;
+        if (playerTex_ && !playerPx_.empty()) {
+            list.picture.id = static_cast<ImTextureID>(reinterpret_cast<intptr_t>(playerTex_));
+            list.picture.w = kPlayerTexW;
+            list.picture.h = kPlayerTexH;
+            for (const std::uint32_t c : playerPx_)
+                for (int shift : {16, 8, 0, 24}) list.picture.rgba.push_back(static_cast<unsigned char>(c >> shift));
+        }
 
         // 1. Lines between linked exits, behind the rooms.
         if (mapImg_.links) {
@@ -537,7 +554,7 @@ bool EditorApp::writeMapImage(std::string* message) {
             const IndicatorOptions savedDrawing = drawing_;
             tool_ = Tool::SelectBlocks;  // no route being edited
             drawing_ = mapImg_.which;
-            drawing_.arrivals = false;
+            const bool shadax = mapImg_.indicators && mapImg_.sprites && drawing_.arrivals;
             // The room IDs and "to #xx" labels (drawn last) stay where they are; object labels that would be under
             // one move aside.
             std::vector<ImVec4> fixed;
@@ -550,7 +567,6 @@ bool EditorApp::writeMapImage(std::string* message) {
                 }
             }
             for (std::size_t i : order) {
-                const int firstVertex = list.dl.VtxBuffer.Size;
                 const WorldMapRoom& m = *rooms[i];
                 current_ = m.id;
                 work_ = bank.room(m.id);
@@ -560,8 +576,11 @@ bool EditorApp::writeMapImage(std::string* message) {
                 if (mapImg_.shadows)
                     for (const auto& sp : work_.sprites)
                         if (!isTriggeredDetonator(sp.id)) drawObjectShadow(&list.dl, org, zf, sp);
+                if (shadax) drawArrivals(&list.dl, org, zf, mapImg_.shadows);
                 if (mapImg_.indicators) {
+                    const int firstVertex = list.dl.VtxBuffer.Size;  // after the pictures: only labels move aside
                     if (drawing_.specials) drawSpecialIndicators(&list.dl, org, zf);
+                    if (shadax) drawArrivalLabels(&list.dl, org, zf);
                     for (int k = 0; k < static_cast<int>(work_.sprites.size()); ++k) {
                         if (objectHiddenInEditor(k)) continue;
                         int lift = 0;  // objects at the same spot stack their labels

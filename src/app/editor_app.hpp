@@ -215,6 +215,8 @@ private:
     bool moveSelection(int dlo, int dhi, int dz);  // false when nothing could move
     void deleteSelection();
     void duplicateSelection();
+    bool canRotateSelection() const;  // an object that uses its starting direction is selected
+    void rotateSelection();           // starting direction SE -> SW -> NW -> NE -> SE
     void reorderSelection(int delta);  // -1 = earlier (drawn below), +1 = later (drawn on top)
     struct Bounds {
         int lo, hi;  // largest X (low nibble) and Y (high nibble) inside the room
@@ -378,7 +380,8 @@ private:
     std::vector<TeleporterArrival> arrivals() const;
     Vec2 arrivalBox(int entry) const;
     Vec2 pickBox(Pick p) const { return p.kind == Kind::Arrival ? arrivalBox(p.index) : objectBox(p.index); }
-    void drawArrivals(ImDrawList* dl, Vec2 origin, float zoom);
+    void drawArrivals(ImDrawList* dl, Vec2 origin, float zoom, bool shadows);  // Shadax himself
+    void drawArrivalLabels(ImDrawList* dl, Vec2 origin, float zoom);            // "from $xx"
     void drawArrivalsSection();
     void makePlayerTexture();
     bool editsHitShadax();  // the frame's edits would put something inside him: undoes them
@@ -396,6 +399,7 @@ private:
         std::string partner;
     } teleRemoval_;
     SDL_Texture* playerTex_ = nullptr;
+    std::vector<std::uint32_t> playerPx_;  // its pixels (0xAARRGGBB), for the image export
     static constexpr int kPlayerTexW = 32, kPlayerTexH = 48, kPlayerTexX = 8, kPlayerTexY = 8;  // X/Y: the object box in it
     bool hasTeleporter() const;
     bool showTeleporters_ = false;
@@ -565,8 +569,8 @@ private:
     void updateWorldMap();  // after an edit or room change; adds its problems to issues_
     void drawWorldMap();
     int teleportRoom(int id) const;
-    // Teleporters always; room IDs and items when `full` (zoomed in far enough for them to fit a floor tile).
-    void drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u, bool full);
+    // Teleporters, room IDs and items: for zooms where they fit a floor tile.
+    void drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u);
     void setMapZoom(int index, ImVec2 anchor = ImVec2(0, 0));
     static int mapZoomCount();
     static float mapZoomScale(int index);

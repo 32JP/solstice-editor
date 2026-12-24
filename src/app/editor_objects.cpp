@@ -306,7 +306,6 @@ void EditorApp::indicatorMenuItems(IndicatorOptions& o, bool menu) {
         {"Shadax at teleporter arrivals", &IndicatorOptions::arrivals, "Shadax where a teleporter brings him, with \"from $xx\"."},
     };
     for (const Item& it : items) {
-        if (!menu && it.on == &IndicatorOptions::arrivals) continue;  // the image export does not draw Shadax
         const bool changed = menu ? ImGui::MenuItem(it.label, nullptr, &(o.*it.on)) : ImGui::Checkbox(it.label, &(o.*it.on));
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", it.tip);
         if (changed && menu) saveSettings();

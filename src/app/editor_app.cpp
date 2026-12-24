@@ -824,6 +824,7 @@ void EditorApp::handleShortcuts() {
             if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) moveSelection(0, 1, 0);
             if (ImGui::IsKeyPressed(ImGuiKey_UpArrow)) moveSelection(0, -1, 0);
         }
+        if (objectLike(selected_.kind) && ImGui::IsKeyPressed(ImGuiKey_T)) rotateSelection();
         if (ImGui::IsKeyPressed(ImGuiKey_Delete)) deleteSelection();
     }
 }
@@ -925,6 +926,7 @@ void EditorApp::drawMenuBar() {
         ImGui::Separator();
         const bool sel = selected_.kind != Kind::None;
         if (ImGui::MenuItem("Duplicate on top", "Ctrl+D", false, sel)) duplicateSelection();
+        if (ImGui::MenuItem("Rotate object", "T", false, canRotateSelection())) rotateSelection();
         if (ImGui::MenuItem("Delete", "Del", false, sel)) deleteSelection();
         if (ImGui::MenuItem("Draw earlier", "[", false, sel)) reorderSelection(-1);
         if (ImGui::MenuItem("Draw later", "]", false, sel)) reorderSelection(1);
@@ -1401,7 +1403,7 @@ void EditorApp::drawToolbar() {
     ImGui::BeginDisabled(inCutscene());
     toolButton("Select objects (C)", Tool::SelectObjects,
                "Select and move objects (enemies, items, platforms). Click to select, drag to move.\n"
-               "Arrows move half a block, Shift+Up/Down changes height, Del deletes.");
+               "Arrows move half a block, Shift+Up/Down changes height, T rotates, Del deletes.");
     ImGui::EndDisabled();
     toolButton("Add block (B)", Tool::AddBlock, "Click a floor cell or a block to add a normal block there.");
     toolButton("Add special (N)", Tool::AddSpecial, "Click a floor cell or a block to add a special block there.");
@@ -1798,6 +1800,14 @@ void EditorApp::drawCanvas() {
         std::snprintf(dup, sizeof dup, objects ? (n > 1 ? "Duplicate %zu selected" : "Duplicate")
                                                : (n > 1 ? "Duplicate %zu selected on top" : "Duplicate on top"), n);
         if (ImGui::MenuItem(dup, "Ctrl+D", false, selected_.kind != Kind::Arrival)) duplicateSelection();
+        if (objects) {
+            char rot[48];
+            std::snprintf(rot, sizeof rot, n > 1 ? "Rotate %zu selected" : "Rotate", n);
+            const bool can = canRotateSelection();
+            if (ImGui::MenuItem(rot, "T", false, can)) rotateSelection();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", can ? "Turns the starting direction: SE, SW, NW, NE." : "The game does not use this object's direction.");
+        }
         if (!objects) {  // the order of objects does not change how they are drawn
             if (ImGui::MenuItem("Draw earlier", "[")) reorderSelection(-1);
             if (ImGui::MenuItem("Draw later", "]")) reorderSelection(1);
@@ -1818,7 +1828,10 @@ void EditorApp::drawCanvas() {
     }
     drawing_ = roomIndicators();
     if (drawing_.specials) drawSpecialIndicators(dl, Vec2{origin.x, origin.y}, z);
-    drawArrivals(dl, Vec2{origin.x, origin.y}, z);
+    if (showSprites_ && drawing_.arrivals) {
+        drawArrivals(dl, Vec2{origin.x, origin.y}, z, showShadows_);
+        drawArrivalLabels(dl, Vec2{origin.x, origin.y}, z);
+    }
     drawObjectOverlays(dl, Vec2{origin.x, origin.y}, z);
 }
 
@@ -1846,7 +1859,7 @@ std::vector<EditorApp::StatusPiece> EditorApp::statusPieces() const {
         out.push_back({"|  " + status_, statusError_ ? ImVec4(1, 0.4f, 0.4f, 1) : ImVec4(0.5f, 0.9f, 0.5f, 1), false});
     // Key help: always starts a new row, wraps between groups.
     static const char* const kHelp[] = {"V blocks  C objects  B add block  N add special  J add object",
-                                        "|  arrows move, Shift+Up/Down or wheel height, Del delete, Ctrl+D or middle-click duplicate, [ ] or Ctrl+wheel order",
+                                        "|  arrows move, Shift+Up/Down or wheel height, T rotate, Del delete, Ctrl+D or middle-click duplicate, [ ] or Ctrl+wheel order",
                                         "|  drag empty space to select several, Ctrl/Shift+click add/remove",
                                         "|  Ctrl+Z/Y undo/redo", "|  PgUp/PgDn rooms",
                                         "|  H sprites, I indicators, G grid, O outlines, M world map, 1-4 zoom"};

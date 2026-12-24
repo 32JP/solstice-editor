@@ -69,6 +69,7 @@ Every change is re-rendered through the game's own code, so the canvas shows exa
 | Click, drag | Select, then drag across the floor at the same height |
 | Drag on empty space | Select everything inside the box; Ctrl/Shift+click adds or removes one item |
 | Arrows | Move selection (Right/Left = X, Down/Up = Y; objects move half a block); Shift+Up/Down or mouse wheel = Z |
+| T (object selected) | Rotate: turn the starting direction SE, SW, NW, NE (also in the right-click menu; not for objects that do not use it) |
 | Del, Ctrl+D or middle-click, `[` `]` or Ctrl+wheel | Delete, duplicate, draw order (blocks) / object slot order (`[` `]` are read as typed characters, so AltGr layouts work) |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+S / Ctrl+Shift+S | Save ROM / Save ROM as (default name `<rom>_edited.nes`) |
@@ -310,7 +311,7 @@ and ceilings, stacked over each other, each with its side rooms that lead only b
 `#13` down to `#62`); their rooms are also on their floors, and floors whose rooms are all in towers or shafts get no
 image of their own. Placeholder rooms (empty 3x3) are left out. Labels: the room ID right of each room (`#1A`, all IDs
 of rooms that share data), and where its ceiling and hole lead above and below it (`to #59`). The window has the View
-menu's options (sprites, object indicators with the same switches except Shadax, shadows, see-through blocks, hidden objects and exits, key-locked exits
+menu's options (sprites, object indicators with the same switches, shadows, see-through blocks, hidden objects and exits, key-locked exits
 open), room IDs, grey lines between linked exits and zoom 1x or 2x. Files: `<name>_floor01_room00.png`, ... (numbered
 from the starting room's floor, named after each floor's first room), then `<name>_tower_roomF3.png` /
 `<name>_shaft_room13.png` (named after the stack's room on the biggest floor). Rooms are rendered a few per frame
@@ -356,9 +357,9 @@ the middle button to pan, wheel to zoom; hovering shows the room ID and objects.
 colour, walls are lighter in rooms with a hole or ceiling exit, and exits hidden by keys, detonators or the 6 staff
 pieces are darker. As in the game a wall is half a block thick, so linked rooms are one block apart. Rooms that overlap,
 exits that do not meet and one-way exits are reported (red outlines and list on the map, Checks panel, status bar).
-Working teleporters are marked T1, T2, T3 (white on red) at their X/Y in the teleporter table, numbered by the
-table's pairs: both rooms of the first pair show T1. Zoomed to 300% or more, the map (small or maximized) also shows
-room IDs (plain text) and collectibles and detonators (boxed): S staff piece, K key, H hat, C credit, D detonator,
+Zoomed to 300% or more, the map (small or maximized) shows working teleporters as T1, T2, T3 (white on red) at their X/Y
+in the teleporter table, numbered by the table's pairs (both rooms of the first pair show T1), room IDs (plain text) and
+collectibles and detonators (boxed): S staff piece, K key, H hat, C credit, D detonator,
 MB magic boots, B/Y/P/G potions (numbered per colour in ID order).
 
 Editing mode ("Edit mode" button on the map's title bar; maximizing the map also turns it on, and restoring the map

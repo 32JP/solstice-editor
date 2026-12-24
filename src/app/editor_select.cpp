@@ -6,6 +6,7 @@
 #include <string>
 
 #include "app/editor_app.hpp"
+#include "core/objects.hpp"
 #include "core/triggers.hpp"
 #include "imgui.h"
 
@@ -400,6 +401,30 @@ void EditorApp::duplicateSelection() {
     const auto at = std::find(sel.begin(), sel.end(), selected_) - sel.begin();
     const Pick primary = copies[static_cast<std::size_t>(at < static_cast<std::ptrdiff_t>(copies.size()) ? at : 0)];
     setSelection(std::move(copies), primary);
+}
+
+bool EditorApp::canRotateSelection() const {
+    const auto sel = selection();
+    return std::any_of(sel.begin(), sel.end(), [&](const Pick& p) {
+        return p.kind == Kind::Object && pickValid(p) &&
+               objectInfo(doc_.baseRom(), work_.sprites[static_cast<std::size_t>(p.index)].id, doc_.bank().objectEdits).showDirection;
+    });
+}
+
+void EditorApp::rotateSelection() {
+    int turned = 0, dir = 0;
+    for (const Pick& p : selection()) {
+        if (p.kind != Kind::Object || !pickValid(p)) continue;
+        Sprite& s = work_.sprites[static_cast<std::size_t>(p.index)];
+        if (!objectInfo(doc_.baseRom(), s.id, doc_.bank().objectEdits).showDirection) continue;
+        dir = ((s.dirZ >> 4) + 1) & 3;
+        s.dirZ = static_cast<u8>((s.dirZ & 0x0F) | (dir << 4));
+        ++turned;
+    }
+    static const char* const kDirs[] = {"SE", "SW", "NW", "NE"};
+    if (turned == 1) setStatus(std::string("Starting direction: ") + kDirs[dir]);
+    else if (turned) setStatus("Rotated " + std::to_string(turned) + " objects.");
+    else if (selected_.kind == Kind::Object) setStatus("Not rotated: the game does not use this object's direction.");
 }
 
 void EditorApp::reorderSelection(int delta) {

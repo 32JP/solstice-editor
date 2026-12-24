@@ -1,5 +1,6 @@
 // Teleporter table window and limits (game behaviour: core/teleporters.hpp).
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 #include "app/editor_app.hpp"
@@ -171,6 +172,7 @@ void EditorApp::makePlayerTexture() {
     // Played in an empty room: his sprite is what changes when he is hidden.
     if (playerTex_) SDL_DestroyTexture(playerTex_);
     playerTex_ = nullptr;
+    playerPx_.clear();
     RoomBank b = doc_.bank();
     b.clearAll();
     b.room(1) = blankRoom();
@@ -205,15 +207,13 @@ void EditorApp::makePlayerTexture() {
     SDL_SetTextureScaleMode(playerTex_, SDL_ScaleModeNearest);
     SDL_SetTextureBlendMode(playerTex_, SDL_BLENDMODE_BLEND);
     SDL_UpdateTexture(playerTex_, nullptr, px.data(), kPlayerTexW * 4);
+    playerPx_ = std::move(px);
 }
 
-void EditorApp::drawArrivals(ImDrawList* dl, Vec2 origin, float zoom) {
-    if (!showSprites_ || !drawing_.arrivals) return;
-    int n = 0;
+void EditorApp::drawArrivals(ImDrawList* dl, Vec2 origin, float zoom, bool shadows) {
     for (const auto& a : arrivals()) {
-        const TeleporterEntry& e = workTeleporters_.entries[static_cast<std::size_t>(a.entry)];
         const Vec2 o = arrivalBox(a.entry);
-        if (a.movable && showShadows_) {
+        if (a.movable && shadows) {
             int lo, hi, z;
             pickPos({Kind::Arrival, a.entry}, lo, hi, z);
             Sprite s;
@@ -221,19 +221,24 @@ void EditorApp::drawArrivals(ImDrawList* dl, Vec2 origin, float zoom) {
             s.dirZ = static_cast<u8>(std::min(z, 15));
             drawObjectShadow(dl, origin, zoom, s);
         }
-        const ImVec2 at(origin.x + (o.x - kPlayerTexX) * zoom, origin.y + (o.y - kPlayerTexY) * zoom);
+        // Whole pixels: an arrival point can be between two of them.
+        const ImVec2 at(std::floor(origin.x + (o.x - kPlayerTexX) * zoom + 0.5f), std::floor(origin.y + (o.y - kPlayerTexY) * zoom + 0.5f));
         if (playerTex_)
             dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<intptr_t>(playerTex_)), at,
                          ImVec2(at.x + kPlayerTexW * zoom, at.y + kPlayerTexH * zoom));
-        {
-            char text[32];
-            std::snprintf(text, sizeof text, "from $%02X", a.from);
-            const ImVec2 sz = ImGui::CalcTextSize(text);
-            const ImVec2 c(origin.x + (o.x + 8) * zoom, origin.y + (o.y - 1) * zoom - static_cast<float>(n++) * (sz.y + 2));
-            dl->AddRectFilled(ImVec2(c.x - sz.x / 2 - 3, c.y - sz.y - 2), ImVec2(c.x + sz.x / 2 + 3, c.y), IM_COL32(0, 0, 0, 170), 3.f);
-            dl->AddText(ImVec2(c.x - sz.x / 2, c.y - sz.y - 1), IM_COL32(150, 200, 255, 255), text);
-        }
-        (void)e;
+    }
+}
+
+void EditorApp::drawArrivalLabels(ImDrawList* dl, Vec2 origin, float zoom) {
+    int n = 0;
+    for (const auto& a : arrivals()) {
+        const Vec2 o = arrivalBox(a.entry);
+        char text[32];
+        std::snprintf(text, sizeof text, "from $%02X", a.from);
+        const ImVec2 sz = ImGui::CalcTextSize(text);
+        const ImVec2 c(origin.x + (o.x + 8) * zoom, origin.y + (o.y - 1) * zoom - static_cast<float>(n++) * (sz.y + 2));
+        dl->AddRectFilled(ImVec2(c.x - sz.x / 2 - 3, c.y - sz.y - 2), ImVec2(c.x + sz.x / 2 + 3, c.y), IM_COL32(0, 0, 0, 170), 3.f);
+        dl->AddText(ImVec2(c.x - sz.x / 2, c.y - sz.y - 1), IM_COL32(150, 200, 255, 255), text);
     }
 }
 

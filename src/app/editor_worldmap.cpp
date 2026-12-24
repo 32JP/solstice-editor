@@ -87,9 +87,9 @@ void EditorApp::updateWorldMap() {
     if (more) issues_.push_back({LintIssue::Level::Warning, "World map: " + std::to_string(more) + " more problem(s), see the world map's list."});
 }
 
-// Teleporters ("T1" = the first pair of the teleporter table) at their table X/Y, and when `full`, room IDs and
-// collectibles/detonators on the floor tiles.
-void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u, bool full) {
+// Teleporters ("T1" = the first pair of the teleporter table) at their table X/Y, and room IDs and
+// collectibles/detonators on the floor tiles. Only drawn from kLabelZoom on.
+void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, float cLo, float cHi, float u) {
     ImFont* font = ImGui::GetFont();
     const float fs = ImGui::GetFontSize() * (u >= 16 ? 2.f : 1.f);  // whole steps keep the pixel font sharp
     struct Box {
@@ -97,7 +97,6 @@ void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, fl
     };
     const RoomBank& bank = doc_.bank();
     const Teleporters& tele = bank.teleporters;
-    std::vector<Box> teleUsed;  // zoomed out, the labels of neighbouring rooms would cover each other
     for (const auto& m : mapShown_) {
         // Centre of a floor position given in half blocks.
         auto at = [&](float lo, float hi) {
@@ -130,15 +129,12 @@ void EditorApp::drawMapLabels(ImDrawList* dl, ImVec2 v0, ImVec2 v1, ImVec2 o, fl
                 const std::string t = "T" + std::to_string(i / 2 + 1);
                 Box b = boxAt(at((static_cast<float>(e.y) - 4) / 8, (static_cast<float>(e.x) - 4) / 8), t);
                 b.a.x -= 1, b.b.x += 1;
-                auto overlaps = [&](const Box& k) { return b.a.x < k.b.x && k.a.x < b.b.x && b.a.y < k.b.y && k.a.y < b.b.y; };
-                while (std::any_of(teleUsed.begin(), teleUsed.end(), overlaps)) b.a.y += fs + 1, b.b.y += fs + 1;
-                teleUsed.push_back(b);
+                while (!free(b)) b.a.y += fs + 1, b.b.y += fs + 1;
                 used.push_back(b);
                 dl->AddRectFilled(b.a, b.b, IM_COL32(200, 25, 25, 255), 2);
                 dl->AddText(font, fs, ImVec2(b.a.x + 3, b.a.y), IM_COL32(255, 255, 255, 255), t.c_str());
             }
         }
-        if (!full) continue;
         for (const auto& s : r.sprites) {
             const std::string t = objectMapLabel(s.id, doc_.bank().objectEdits);
             if (t.empty()) continue;
@@ -486,7 +482,7 @@ void EditorApp::drawWorldMap() {
             for (float k = 0; k <= wh; k += 2) dl->AddLine(at(lo - 1, hi + k), at(lo + wl + 1, hi + k), u < 3 ? kFaintLine : kLine, 1);
         }
     }
-    drawMapLabels(dl, v0, v1, o, cLo, cHi, u, u >= kLabelZoom);
+    if (u >= kLabelZoom) drawMapLabels(dl, v0, v1, o, cLo, cHi, u);
     for (const auto& p : map_.problems) {
         if (p.kind == WorldMapProblem::Kind::NoWayBack) continue;
         for (int id : {p.a, p.b})
