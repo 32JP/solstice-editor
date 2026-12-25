@@ -1,5 +1,5 @@
 // Tools > Extras: starting & continue values, misc. palettes, the "CSG Imagesoft Inc. presents" screen's
-// tilemap and the pause menu cheat (core/extras.hpp).
+// tilemap and the pause menu cheat (core/extras.hpp); optional game changes (core/patches.hpp).
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -8,6 +8,7 @@
 #include "app/editor_app.hpp"
 #include "app/widgets.hpp"
 #include "core/extras.hpp"
+#include "core/patches.hpp"
 #include "imgui.h"
 
 namespace sol {
@@ -402,6 +403,29 @@ void EditorApp::drawExtrasWindow() {
                 note("The original sequence has 32 presses. Longer ones use the unused bytes after the table (bank 2 $BC5F onwards); "
                      "the length is the CMP at bank 2 $BC1B.");
             }
+            ImGui::EndTabItem();
+        }
+        // --- Extra: optional changes to the game's code, like Edit > Game fixes
+        if (ImGui::BeginTabItem("Extra", nullptr, tabFlags(4))) {
+            note("Optional changes to how the game works. They are saved with the ROM and can be turned off again, like Edit > "
+                 "Game fixes. Undo does not change them.");
+            ImGui::SeparatorText("Game over & continue");
+            const CodePatch& p = keepItemsPatch();
+            bool keep = doc_.keepItemsPatchEnabled();
+            ImGui::BeginDisabled(!doc_.canToggleKeepItemsPatch());
+            if (ImGui::Checkbox(p.title, &keep)) {
+                doc_.setKeepItemsPatch(keep);
+                setStatus(keep ? "Items are kept after a continue (bank 0 $9626, saved with the ROM)."
+                               : "Items are lost after a continue, as in the original game (saved with the ROM).");
+            }
+            ImGui::EndDisabled();
+            if (!doc_.canToggleKeepItemsPatch()) unknownCode();
+            note(p.description);
+            ImGui::Spacing();
+            note("Continuing still uses up a credit. Without credits, or when the countdown on the continue screen runs out, the "
+                 "game goes back to the title screen and everything is lost. Lives and the potions added after a continue are "
+                 "on the first tab.");
+            ui::textWrappedDisabled("Bank 0: $9626 (sub_957D_use_credit), 3 bytes. Listed in _misc/GAME_CODE_CHANGES.md #5.");
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

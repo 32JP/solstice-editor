@@ -23,7 +23,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     RoomBank bank = bank_;
     std::vector<RoomBank> undo = undo_, redo = redo_;
     const unsigned version = version_, saved = savedVersion_;
-    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_;
+    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_, keepItems = keepItemsPatch_;
     const bool wasDirty = dirty();
     if (expanded() && !rom.expanded() && !sol::expandRom(rom, error)) return false;
     if (!open(std::move(rom), path_, error)) return false;
@@ -35,6 +35,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     savedVersion_ = saved;
     if (keyExit && canEnableKeyExitPatch()) keyExitPatch_ = true;
     if (canToggleSpecialTimingPatch()) specialTimingPatch_ = timing;
+    if (canToggleKeepItemsPatch()) keepItemsPatch_ = keepItems;
     return true;
 }
 
@@ -117,6 +118,8 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     baseSpecialTimingPatch_ = patchState(base_, specialTimingPatch());
     specialTimingPatch_ = upgradedSpecialTimingPatch_ || baseSpecialTimingPatch_ == PatchState::Applied;
     if (upgradedSpecialTimingPatch_) version_ = 1;  // unsaved change
+    baseKeepItemsPatch_ = patchState(base_, keepItemsPatch());
+    keepItemsPatch_ = baseKeepItemsPatch_ == PatchState::Applied;
     movedTablesOnOpen_ = moved;
     if (moved) version_ = 1;
     open_ = true;
@@ -192,6 +195,12 @@ void Document::setSpecialTimingPatch(bool on) {
     ++version_;  // not undoable, like the other game fixes; saved with the ROM
 }
 
+void Document::setKeepItemsPatch(bool on) {
+    if (on == keepItemsPatch_ || !canToggleKeepItemsPatch()) return;
+    keepItemsPatch_ = on;
+    ++version_;  // not undoable, like the other game fixes; saved with the ROM
+}
+
 bool Document::expandRom(std::string* error) {
     if (!open_ || !sol::expandRom(base_, error)) return false;
     ++version_;  // unsaved; not undoable (the room edits' history stays)
@@ -204,6 +213,8 @@ Rom Document::buildBase() const {
     if (keyExitPatch_) applyPatch(r, keyExitTilePatch(), nullptr);
     if (specialTimingPatch_) applyPatch(r, specialTimingPatch(), nullptr);
     else revertPatch(r, specialTimingPatch());
+    if (keepItemsPatch_) applyPatch(r, keepItemsPatch(), nullptr);
+    else revertPatch(r, keepItemsPatch());
     return r;
 }
 

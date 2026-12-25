@@ -223,11 +223,15 @@ space that the original text fills completely, so a longer text needs a shorter 
 would not fit are refused (`core/texts.*`, `app/editor_text.cpp`, `tests/text_test.cpp`; formats in
 `../_misc/documentation/in-game text.txt`).
 
-Tools > Extras... has four tabs: starting and after-continue potions and lives; misc. palettes (Shadax, the pause
+Tools > Extras... has five tabs: starting and after-continue potions and lives; misc. palettes (Shadax, the pause
 menu, the intro & ending rooms); the "CSG Imagesoft Inc. presents" screen's tilemap (click to place tiles from the
 screen's own tile set, right click to pick one), the sprite drawn over it (X, Y and tile; Shift + drag moves it)
-and the two palettes; and the pause menu cheat (lives and potions it
-gives, and the B/Start sequence, up to 64 presses). `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
+and the two palettes; the pause menu cheat (lives and potions it
+gives, and the B/Start sequence, up to 64 presses); and Extra, with optional changes to the game's code that can be
+turned off again like Edit > Game fixes: "Keep items after a continue" keeps the hats, boots, keys, staff pieces, potions,
+credits and triggered detonators collected before a game over when the player continues with a credit (the credit is still
+used up, and going back to the title screen still loses everything; `../_misc/GAME_CODE_CHANGES.md` #5,
+`tests/continue_items_test.cpp`). `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
 addresses in `../_misc/documentation/extras.txt`.
 
 Tools > Edit objects... changes what some object IDs are, in every room they are in. The object lists, labels, world map

@@ -249,19 +249,23 @@ int main(int argc, char** argv) {
         Rom fixed = original;
         CHECK(applyPatch(fixed, keyExitTilePatch(), nullptr));
         CHECK(applyPatch(fixed, specialTimingPatch(), nullptr));
+        CHECK(applyPatch(fixed, keepItemsPatch(), nullptr));
         AsmExportResult r5;
         CHECK(exportToDisassembly(fixed, work.string(), &r5, &err, false, &t));
         if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
         const std::string val = readFile(work / "bank_val.inc");
         CHECK(val.find("FIX_KEY_EXIT_TILES = 1") != std::string::npos);
         CHECK(val.find("FIX_SPECIAL_TIMING = 1") != std::string::npos);
+        CHECK(val.find("FIX_KEEP_ITEMS = 1") != std::string::npos);
         const std::string b00 = readFile(work / "bank_00.asm");
         CHECK(b00.find(".if FIX_SPECIAL_TIMING") != std::string::npos);
+        CHECK(b00.find(".if FIX_KEEP_ITEMS") != std::string::npos);
         CHECK(b00.find("sub_FCB9_check_SE_exit:") != std::string::npos);
         CHECK(assemble(work, t) == romBytes(fixed));
 
         CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
         CHECK(readFile(work / "bank_val.inc").find("FIX_SPECIAL_TIMING = 0") != std::string::npos);
+        CHECK(readFile(work / "bank_val.inc").find("FIX_KEEP_ITEMS = 0") != std::string::npos);
         CHECK(assemble(work, t) == romBytes(original));
 
         CHECK(exportToDisassembly(fixed, work.string(), nullptr, &err, false, &t));

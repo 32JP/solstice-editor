@@ -284,6 +284,27 @@ bra_A5A4_fix:
     return patch;
 }
 
-std::vector<const CodePatch*> currentCodePatches() { return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch()}; }
+const CodePatch& keepItemsPatch() {
+    // Bank 0 $9626 in sub_957D_use_credit: JSR sub_8B42_write_from_buffer_to_ppu, which writes the credit's copy of the
+    // picked-up bits to $1FC8. The next instructions set X and $2006 again, and nothing uses A or the buffer.
+    static const CodePatch patch = {
+        "keep-items-continue",
+        "Keep items after a continue",
+        "Keeps everything collected before the game over when the player continues with a credit: hats, magic boots, "
+        "keys, staff pieces, potions, credits and triggered detonators. In the original game everything collected "
+        "after picking up the credit is lost.",
+        {{0, 0x9626, {0x20, 0x42, 0x8B}, {0xEA, 0xEA, 0xEA}, {1}, {}}},
+        "FIX_KEEP_ITEMS",
+        {{0, 0x9626, 0x9629, R"(; Keep items after a continue -- see _misc/GAME_CODE_CHANGES.md #5
+    NOP                         ; was JSR {sub_8B42_write_from_buffer_to_ppu@8B42}: the credit's older copy of the
+    NOP                         ;   picked-up bits is not written over the current ones at $1FC8
+    NOP)"}},
+    };
+    return patch;
+}
+
+std::vector<const CodePatch*> currentCodePatches() {
+    return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch(), &keepItemsPatch()};
+}
 
 }  // namespace sol

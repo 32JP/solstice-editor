@@ -89,6 +89,15 @@ const CodePatch& specialTimingPatchV1();
 // out again when none does.
 const CodePatch& itemPictureTilesPatch();
 
+// "Keep items after a continue" (Tools > Extras > Extra).
+//
+// The game keeps one bit per picked-up item and triggered detonator at CHR-RAM $1FC8-$1FCF, and a copy of them for each
+// credit, made when it was picked up. Continuing with a credit (sub_957D_use_credit) writes its copy back over the
+// bits, so everything picked up after that credit is lost, and then gives the boots, keys and staff pieces the bits
+// say. The patch leaves out that write (bank 0 $9626, 3 bytes): the bits stay as they were at the game over, and the
+// code after it gives everything back. The credit is still used up; a new game still clears all of it.
+const CodePatch& keepItemsPatch();
+
 // The current patches (not the old versions kept for upgrading).
 std::vector<const CodePatch*> currentCodePatches();
 

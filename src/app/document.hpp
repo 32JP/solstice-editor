@@ -80,6 +80,11 @@ public:
     // The opened ROM had the first version of that patch (it broke detonators); it is replaced
     // with the current one when the ROM is saved.
     bool upgradedSpecialTimingPatch() const { return upgradedSpecialTimingPatch_; }
+    // Game-code patch "Keep items after a continue" (core/patches.hpp), Tools > Extras. Optional both ways, too.
+    PatchState baseKeepItemsPatch() const { return baseKeepItemsPatch_; }
+    bool keepItemsPatchEnabled() const { return keepItemsPatch_; }
+    bool canToggleKeepItemsPatch() const { return baseKeepItemsPatch_ != PatchState::Conflict; }
+    void setKeepItemsPatch(bool on);
     // The ROM rooms are built into: the opened ROM plus the enabled code patches.
     Rom buildBase() const;
 
@@ -116,6 +121,8 @@ private:
     PatchState baseSpecialTimingPatch_ = PatchState::NotApplied;
     bool specialTimingPatch_ = false;
     bool upgradedSpecialTimingPatch_ = false;
+    PatchState baseKeepItemsPatch_ = PatchState::NotApplied;
+    bool keepItemsPatch_ = false;
     bool movedTablesOnOpen_ = false;
     int droppedCutsceneObjects_ = 0;
 };

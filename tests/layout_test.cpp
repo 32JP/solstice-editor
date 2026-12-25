@@ -187,12 +187,14 @@ int main(int argc, char** argv) {
     CHECK(runA.events == runB.events);
 
     // The game fixes find their code.
-    CHECK(b.baseKeyExitPatch() != PatchState::Conflict && b.canToggleSpecialTimingPatch());
+    CHECK(b.baseKeyExitPatch() != PatchState::Conflict && b.canToggleSpecialTimingPatch() && b.canToggleKeepItemsPatch());
     b.enableKeyExitPatch();
     b.setSpecialTimingPatch(true);
+    b.setKeepItemsPatch(true);
     CHECK(b.rebuild(&err, &notice));
     CHECK(patchState(b.builtRom(), keyExitTilePatch()) == PatchState::Applied);
     CHECK(patchState(b.builtRom(), specialTimingPatch()) == PatchState::Applied);
+    CHECK(patchState(b.builtRom(), keepItemsPatch()) == PatchState::Applied);
     CHECK(uncertainAddresses().empty());
 
     // An edit saved into the moved disassembly (with the fixes) and read back from it.
@@ -217,7 +219,7 @@ int main(int argc, char** argv) {
     CHECK(c.open(again.rom, work.string(), &err));
     CHECK(c.bank().credits == b.bank().credits && c.bank().triggers == b.bank().triggers &&
           c.bank().teleporters == b.bank().teleporters && c.bank().objectEdits == b.bank().objectEdits);
-    CHECK(c.keyExitPatchEnabled() && c.specialTimingPatchEnabled());
+    CHECK(c.keyExitPatchEnabled() && c.specialTimingPatchEnabled() && c.keepItemsPatchEnabled());
 
     clearLayout();
     fs::remove_all(work, ec);

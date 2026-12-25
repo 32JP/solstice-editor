@@ -75,7 +75,7 @@ int main(int argc, char** argv) {
         else if (a == "--demos") demos = true;
         else if (a == "--text" && i + 1 < argc) textTab = std::atoi(argv[++i]);  // Edit text window, tab 0-6
         else if (a == "--edit-objects" && i + 1 < argc) objEditTab = std::atoi(argv[++i]);  // Edit objects window, tab 0-2
-        else if (a == "--extras" && i + 1 < argc) extrasTab = std::atoi(argv[++i]);  // Extras window, tab 0-3
+        else if (a == "--extras" && i + 1 < argc) extrasTab = std::atoi(argv[++i]);  // Extras window, tab 0-4
         else if (a == "--demo-movie" && i + 1 < argc) demoMovie = argv[++i];
         else if (a == "--rules") rules = true;
         else if (a == "--map" && i + 1 < argc) map = argv[++i];  // small, max, min, hide

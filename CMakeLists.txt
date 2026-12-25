@@ -207,6 +207,9 @@ add_test(NAME texts_round_trip COMMAND text_test "${SOLSTICE_ROM}")
 add_executable(extras_test tests/extras_test.cpp)
 target_link_libraries(extras_test PRIVATE solcore solemu)
 add_test(NAME extras_round_trip COMMAND extras_test "${SOLSTICE_ROM}")
+add_executable(continue_items_test tests/continue_items_test.cpp)
+target_link_libraries(continue_items_test PRIVATE soldoc solrender)
+add_test(NAME continue_keeps_items COMMAND continue_items_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
 set(SOLSTICE_DISASM "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "Folder of the Solstice disassembly (bank_*.asm)")
 add_executable(asm_export_test tests/asm_export_test.cpp)
 target_link_libraries(asm_export_test PRIVATE solcore)
@@ -224,9 +227,10 @@ add_test(NAME document_edit_save_256k COMMAND document_test "${SOLSTICE_ROM_256K
 add_test(NAME objects_256k COMMAND objects_test "${SOLSTICE_ROM_256K}")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME object_edits_256k COMMAND object_edits_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
+add_test(NAME continue_keeps_items_256k COMMAND continue_items_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
 add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
-set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k teleporters_match_game_256k cutscene_rooms_256k
+set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
 
 add_executable(asm_project_test tests/asm_project_test.cpp)
