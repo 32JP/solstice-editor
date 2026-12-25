@@ -1,5 +1,6 @@
 #include "render/room_renderer.hpp"
 
+#include "core/patches.hpp"
 #include "core/roombank.hpp"
 #include "core/triggers.hpp"
 
@@ -13,6 +14,7 @@ bool RoomRenderer::init(const std::vector<std::uint8_t>& ines, std::string* erro
     ready_ = false;
     Nes nes;
     if (!nes.load(ines, error)) return false;
+    removeVisibleBuild(nes.prg());
     nes.setBreakpoint(0, kRoomEntryPc);
     for (int frame = 0; frame < 6000; ++frame) {
         // Tap Start once a second to get past the logo, title and intro.
@@ -168,6 +170,7 @@ RoomRender RoomRenderer::renderImpl(int roomId, const std::vector<std::uint8_t>&
             return out;
         }
         nes.prg() = prg;
+        removeVisibleBuild(nes.prg());
     }
     const bool cutscene = isCutsceneRoom(roomId);
     std::vector<std::pair<std::size_t, std::uint8_t>> replaced;
@@ -334,6 +337,7 @@ std::vector<std::array<RoomRenderer::ObjectPos, 4>> RoomRenderer::traceObjects(i
     if (!ready_) return out;
     Nes nes = snapshot_;
     if (!prg.empty() && prg.size() == nes.prg().size()) nes.prg() = prg;
+    removeVisibleBuild(nes.prg());
     nes.poke(kCurrentRoomAddr, static_cast<std::uint8_t>(roomId));
     nes.setBreakpoint(0, kLoaderReturnPc);
     for (int i = 0; i < 300 && !nes.breakpointHit(); ++i)
@@ -365,6 +369,7 @@ RoomRenderer::SpecialTest RoomRenderer::testSpecialBlock(int roomId, const std::
     if (!ready_) return out;
     Nes nes = snapshot_;
     if (!prg.empty() && prg.size() == nes.prg().size()) nes.prg() = prg;
+    removeVisibleBuild(nes.prg());
     nes.poke(kCurrentRoomAddr, static_cast<std::uint8_t>(roomId));
     nes.poke(0x07A2, 0);  // not a title-screen demo: the game plays
     nes.poke(0x07B6, 0);
@@ -446,6 +451,7 @@ RoomRenderer::PlayResult RoomRenderer::playRoom(int roomId, const std::vector<st
     if (!ready_) return out;
     Nes nes = snapshot_;
     if (!prg.empty() && prg.size() == nes.prg().size()) nes.prg() = prg;
+    removeVisibleBuild(nes.prg());
     nes.poke(kCurrentRoomAddr, static_cast<std::uint8_t>(roomId));
     auto put = [&] {
         nes.poke(0x2D, static_cast<std::uint8_t>(x));
@@ -497,6 +503,7 @@ RoomRenderer::PlayerImages RoomRenderer::playerImages(int roomId, const std::vec
     if (!ready_) return out;
     Nes nes = snapshot_;
     if (!prg.empty() && prg.size() == nes.prg().size()) nes.prg() = prg;
+    removeVisibleBuild(nes.prg());
     nes.poke(kCurrentRoomAddr, static_cast<std::uint8_t>(roomId));
     nes.poke(0x07A2, 0);  // not a title-screen demo
     nes.poke(0x07B6, 0);

@@ -76,6 +76,13 @@ std::string bytesLine(It first, It last, const std::string& comment = {}) {
     return byteLine(ops, comment);
 }
 
+// The bytes of a listing line around a game fix's code: a long run of one value (free space) as ".res".
+std::string unchangedLine(const std::vector<u8>& pad) {
+    if (pad.size() > 32 && std::all_of(pad.begin(), pad.end(), [&](u8 b) { return b == pad[0]; }))
+        return "    .res " + hx4(static_cast<unsigned>(pad.size())) + ", " + hx2(pad[0]) + "    ; unchanged";
+    return bytesLine(pad.begin(), pad.end(), "unchanged");
+}
+
 struct AsmFile {
     std::vector<std::string> lines;
     std::string eol = "\n";
@@ -1059,7 +1066,29 @@ std::string labelOf(const std::string& line) {
 // disassembly never break it: the name is used if the disassembly still defines it, otherwise the
 // name that is there now: for "ram_..." the bank_ram.inc symbol equal to $XXXX, for anything else
 // the code label at CPU address $XXXX (found by the listing prefix of the line after the label).
-bool resolveFixRefs(const std::string& code, const std::vector<const AsmFile*>& codeFiles, const AsmFile& ram,
+// The labels references can name: read once per export, as a fix can have many references.
+struct FixLabels {
+    std::set<std::string> names;
+    std::map<long, std::string> at;  // the first label at each CPU address
+};
+FixLabels fixLabels(const AsmFile& f) {
+    FixLabels r;
+    for (std::size_t i = 0; i < f.lines.size(); ++i) {
+        const std::string sym = labelOf(f.lines[i]);
+        if (sym.empty()) continue;
+        r.names.insert(sym);
+        for (std::size_t j = i + 1; j < f.lines.size() && j < i + 8; ++j) {
+            const long off = asmListingOffset(f.lines[j], nullptr);
+            if (off < 0) continue;
+            const long rel = off - static_cast<long>(Rom::kHeaderSize);
+            r.at.emplace(0x8000 + rel % static_cast<long>(Rom::kBankSize), sym);
+            break;
+        }
+    }
+    return r;
+}
+
+bool resolveFixRefs(const std::string& code, const std::vector<const FixLabels*>& codeLabels, const AsmFile& ram,
                     std::string* out, std::string* error) {
     out->clear();
     for (std::size_t p = 0;;) {
@@ -1092,20 +1121,10 @@ bool resolveFixRefs(const std::string& code, const std::vector<const AsmFile*>& 
                     byAddr = sym;
             }
         } else {
-            for (const AsmFile* f : codeFiles) {
-                for (std::size_t i = 0; i < f->lines.size(); ++i) {
-                    const std::string sym = labelOf(f->lines[i]);
-                    if (sym.empty()) continue;
-                    if (sym == name) found = sym;
-                    if (!byAddr.empty()) continue;
-                    for (std::size_t j = i + 1; j < f->lines.size() && j < i + 8; ++j) {
-                        const long off = asmListingOffset(f->lines[j], nullptr);
-                        if (off < 0) continue;
-                        const long rel = off - static_cast<long>(Rom::kHeaderSize);
-                        if (0x8000 + rel % static_cast<long>(Rom::kBankSize) == static_cast<long>(addr)) byAddr = sym;
-                        break;
-                    }
-                }
+            for (const FixLabels* f : codeLabels) {
+                if (f->names.count(name)) found = name;
+                const auto it = f->at.find(static_cast<long>(addr));
+                if (byAddr.empty() && it != f->at.end()) byAddr = it->second;
             }
         }
         const std::string use = !found.empty() ? found : byAddr;
@@ -1257,7 +1276,10 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
     std::map<std::string, AsmFile> files;
     std::map<std::string, std::string> originalText;
     std::vector<std::string> bankFiles = asmBankFiles();
-    if (rom.expanded()) bankFiles.push_back("bank_04.asm");  // the expanded ROM's tables
+    if (rom.expanded()) {
+        bankFiles.push_back("bank_04.asm");  // the expanded ROM's tables
+        bankFiles.push_back("bank_05.asm");  // the code of a game fix (visibleBuildPatch)
+    }
     for (const auto& name : bankFiles) {
         AsmFile f;
         if (!loadAsm(base + name, f, error)) return false;
@@ -1350,6 +1372,13 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
     // 1b. Game fixes: each code block becomes ".if FIX_x / patched code / .else / original lines /
     // .endif"; the switches are in bank_val.inc.
     std::vector<std::pair<std::string, bool>> switches;
+    std::map<std::string, FixLabels> labelCache;
+    auto labelsOf = [&](const std::string& name, const AsmFile& f) -> const FixLabels& {
+        const auto it = labelCache.find(name);
+        return it != labelCache.end() ? it->second : labelCache.emplace(name, fixLabels(f)).first->second;
+    };
+    std::map<std::string, std::vector<LineLayout>> layouts;  // per file, kept in step with the lines below
+    std::vector<std::pair<long, long>> loose;  // spare bytes (PatchEdit::spare) of fixes that are off: file offsets [from, to)
     AsmFile ramInc, fixedBank;  // for the fix code's label references
     if (!loadAsm(base + "bank_ram.inc", ramInc, error) || !loadAsm(base + "bank___FE00_FFF9.asm", fixedBank, error)) return false;
     for (const CodePatch* p : currentCodePatches()) {
@@ -1358,7 +1387,7 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         bool anyMarked = false;
         for (std::size_t k = 0; k < p->asmBlocks.size(); ++k) {
             const std::string name = std::string("fix_") + p->id + "_" + std::to_string(k + 1);
-            for (const auto& fileName : asmBankFiles()) {
+            for (const auto& fileName : bankFiles) {
                 Span sp;
                 bool m = false;
                 findMarked(files[fileName], name, &sp, &m, nullptr);
@@ -1375,7 +1404,12 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
             // Where the block's code is now (moved code in the disassembly: core/layout.hpp).
             const u16 blkStart = addrOfVerified(blk.bank, blk.start), blkEnd = static_cast<u16>(addrOfVerified(blk.bank, static_cast<u16>(blk.end - 1)) + 1);
             const std::string name = std::string("fix_") + p->id + "_" + std::to_string(k + 1);
-            const std::string fileName = asmBankFiles()[static_cast<std::size_t>(blk.bank)];
+            const auto inBank = std::find_if(bankFiles.begin(), bankFiles.end(), [&](const std::string& n) { return bankOfFile(n) == blk.bank; });
+            if (inBank == bankFiles.end()) {
+                if (error) *error = std::string("game fix \"") + p->title + "\": it needs the expanded 256 KB ROM";
+                return false;
+            }
+            const std::string fileName = *inBank;
             AsmFile& f = files[fileName];
             auto fail = [&](const std::string& w) {
                 if (error) *error = fileName + ", " + name + " (" + hx4(blkStart) + "): " + w;
@@ -1408,7 +1442,9 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
                 auto padBytes = [&](std::size_t line) -> long {
                     if (line <= span.begin || line >= e) return 0;
                     const std::string& t = f.lines[line];
-                    if (t.find("; unchanged") == std::string::npos || upper(trim(t)).rfind(".BYTE", 0) != 0) return 0;
+                    if (t.find("; unchanged") == std::string::npos) return 0;
+                    if (upper(trim(t)).rfind(".RES", 0) == 0) return asmLineByteCount(t, nullptr, nullptr);
+                    if (upper(trim(t)).rfind(".BYTE", 0) != 0) return 0;
                     return static_cast<long>(std::count(t.begin(), t.end(), '$'));
                 };
                 const long s0 = fileOffsetOf(blk.bank, blkStart), e0 = fileOffsetOf(blk.bank, blkEnd);
@@ -1418,7 +1454,8 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
                 // The listing lines holding [start, end).
                 const long s = fileOffsetOf(blk.bank, blkStart), e = fileOffsetOf(blk.bank, blkEnd);
                 long first = -1, last = -1;
-                const auto lay = layoutLines(f, blk.bank, base, was);
+                std::vector<LineLayout>& lay = layouts[fileName];
+                if (lay.size() != f.lines.size()) lay = layoutLines(f, blk.bank, base, was);
                 for (std::size_t i = 0; i < f.lines.size(); ++i) {
                     const long off = lay[i].off;
                     const int size = lay[i].size;
@@ -1442,15 +1479,15 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
             gen.push_back(std::string(".if ") + p->asmSymbol + "  ; game fix \"" + p->title + "\" (1 = on), set in bank_val.inc");
             if (s > from) {
                 std::vector<u8> pad(rom.bytes().begin() + from, rom.bytes().begin() + s);
-                gen.push_back(bytesLine(pad.begin(), pad.end(), "unchanged"));
+                gen.push_back(unchangedLine(pad));
             }
             std::string resolved;
-            if (!resolveFixRefs(blk.code, {&f, &fixedBank}, ramInc, &resolved, &why)) return fail(why);
+            if (!resolveFixRefs(blk.code, {&labelsOf(fileName, f), &labelsOf("", fixedBank)}, ramInc, &resolved, &why)) return fail(why);
             std::stringstream code(resolved);
             for (std::string line; std::getline(code, line);) gen.push_back(line);
             if (to > e) {
                 std::vector<u8> pad(rom.bytes().begin() + e, rom.bytes().begin() + to);
-                gen.push_back(bytesLine(pad.begin(), pad.end(), "unchanged"));
+                gen.push_back(unchangedLine(pad));
             }
             gen.push_back(".else");
             gen.insert(gen.end(), original.begin(), original.end());
@@ -1463,9 +1500,25 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
             lines.insert(lines.end(), gen.begin(), gen.end());
             if (!marked) lines.push_back(kEndMarker + name);
             lines.insert(lines.end(), f.lines.begin() + static_cast<long>(span.end), f.lines.end());
+            if (auto known = layouts.find(fileName); known != layouts.end()) {
+                // The block instead of the lines it holds, as layoutLines() reports it: its marker has its size.
+                std::vector<LineLayout>& lay = known->second;
+                const auto at = lay.begin() + static_cast<long>(span.begin) - (marked ? 1 : 0);
+                const auto next = lay.erase(at, lay.begin() + static_cast<long>(span.end));
+                const auto block = lay.insert(next, gen.size() + (marked ? 1 : 2), LineLayout{});
+                *block = {from, static_cast<int>(to - from)};
+            }
             f.lines = std::move(lines);
             covered.push_back({from, to});
         }
+        // Off: the original lines come back, and data nothing reads can differ there from what the ROM got back.
+        if (state == PatchState::NotApplied)
+            for (const PatchEdit& orig : p->edits)
+                if (orig.spare) {
+                    const PatchEdit e = relocatedEdit(orig);
+                    const long at = fileOffsetOf(e.bank, e.addr);
+                    loose.push_back({at, at + static_cast<long>(e.patched.size())});
+                }
         switches.push_back({p->asmSymbol, state == PatchState::Applied});
         res.log.push_back(std::string("game fix \"") + p->title + "\": " + (state == PatchState::Applied ? "on" : "off"));
     }
@@ -1594,6 +1647,8 @@ bool exportToDisassembly(const Rom& rom, const std::string& dir, AsmExportResult
         if (error) *error = "the exported disassembly does not assemble: " + why;
         return false;
     }
+    if (check.bytes().size() == rom.bytes().size())
+        for (const auto& [a, b] : loose) std::copy(rom.bytes().begin() + a, rom.bytes().begin() + b, check.bytes().begin() + a);
     if (check.bytes() != rom.bytes()) {
         long first = 0;
         while (check.bytes()[static_cast<std::size_t>(first)] == rom.bytes()[static_cast<std::size_t>(first)]) ++first;

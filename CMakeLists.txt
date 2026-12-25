@@ -232,6 +232,12 @@ add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_RO
 add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
 set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
+add_executable(visible_build_test tests/visible_build_test.cpp)
+target_link_libraries(visible_build_test PRIVATE soldoc solrender)
+add_test(NAME visible_room_build COMMAND visible_build_test game "${SOLSTICE_ROM}" "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME visible_room_build_disasm COMMAND visible_build_test disasm "${SOLSTICE_ROM_256K}" "${SOLSTICE_DISASM}" "${CMAKE_CURRENT_BINARY_DIR}")
+set_tests_properties(visible_room_build visible_room_build_disasm PROPERTIES FIXTURES_REQUIRED rom_256k)
+set_tests_properties(visible_room_build_disasm PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(asm_project_test tests/asm_project_test.cpp)
 target_link_libraries(asm_project_test PRIVATE solcore)

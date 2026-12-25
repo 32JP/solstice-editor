@@ -243,7 +243,8 @@ int main(int argc, char** argv) {
     Rom original = doc.baseRom();
     CHECK(encodeRoomBank(b, original, &err));
     Rom fixed = original;  // with the other game fixes, too
-    for (const CodePatch* p : currentCodePatches()) CHECK(applyPatch(fixed, *p, &err));
+    for (const CodePatch* p : currentCodePatches())
+        CHECK(applyPatch(fixed, *p, &err) || (p == &visibleBuildPatch() && !fixed.expanded()));  // 256 KB only
     u32 busyOriginal = 0, busyFixed = 0;
     play(original, false, &busyOriginal);
     play(fixed, true, &busyFixed);

@@ -85,6 +85,12 @@ public:
     bool keepItemsPatchEnabled() const { return keepItemsPatch_; }
     bool canToggleKeepItemsPatch() const { return baseKeepItemsPatch_ != PatchState::Conflict; }
     void setKeepItemsPatch(bool on);
+    // Game-code patch "Show rooms while they are built" (core/patches.hpp), Tools > Extras. Optional both ways, and only
+    // for the expanded ROM: its code is in bank 5 and in the space the tables in bank 4 left.
+    PatchState baseVisibleBuildPatch() const { return baseVisibleBuildPatch_; }
+    bool visibleBuildPatchEnabled() const { return visibleBuildPatch_; }
+    bool canToggleVisibleBuildPatch() const { return expanded() && baseVisibleBuildPatch_ != PatchState::Conflict; }
+    void setVisibleBuildPatch(bool on);
     // The ROM rooms are built into: the opened ROM plus the enabled code patches.
     Rom buildBase() const;
 
@@ -123,6 +129,9 @@ private:
     bool upgradedSpecialTimingPatch_ = false;
     PatchState baseKeepItemsPatch_ = PatchState::NotApplied;
     bool keepItemsPatch_ = false;
+    PatchState baseVisibleBuildPatch_ = PatchState::NotApplied;  // Conflict also when the tables are not in bank 4
+    bool visibleBuildPatch_ = false;
+    void readVisibleBuildPatch();
     bool movedTablesOnOpen_ = false;
     int droppedCutsceneObjects_ = 0;
 };

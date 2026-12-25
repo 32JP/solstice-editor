@@ -20,6 +20,10 @@ struct PatchEdit {
     std::vector<u8> patched;
     std::vector<std::size_t> originalAbs = {};
     std::vector<std::size_t> patchedAbs = {};
+    // The bytes replaced are data nothing reads (the old copy of a table that moved to bank 4). They can differ from the
+    // original game's (edited before the ROM was expanded): the patch goes over them all the same, and taking it out
+    // writes the original game's.
+    bool spare = false;
 };
 // `e` where the code is now: its address and the addresses in its bytes moved.
 PatchEdit relocatedEdit(const PatchEdit& e);
@@ -49,6 +53,7 @@ enum class PatchState { NotApplied, Applied, Conflict };
 
 PatchState patchState(const Rom& rom, const CodePatch& patch);
 bool applyPatch(Rom& rom, const CodePatch& patch, std::string* error);
+// A patch for a bank the ROM does not have (128 KB) is NotApplied, and applyPatch() refuses it.
 // Puts the original bytes back (only when the patch is applied as a whole).
 bool revertPatch(Rom& rom, const CodePatch& patch);
 
@@ -97,6 +102,19 @@ const CodePatch& itemPictureTilesPatch();
 // say. The patch leaves out that write (bank 0 $9626, 3 bytes): the bits stay as they were at the game over, and the
 // code after it gives everything back. The credit is still used up; a new game still clears all of it.
 const CodePatch& keepItemsPatch();
+
+// "Show rooms while they are built" (Tools > Extras > Extra), only for the expanded 256 KB ROM.
+//
+// The game turns the picture off while it builds the next room (about 27 frames). The patch keeps it on and turns it off
+// only below the room (from the sprite 0 hit) for the PPU accesses, one piece per frame, so the room is seen being drawn;
+// that takes about 80 frames on average. The PPU accesses of the room loader (bank 0 $A754-$B56C and around) are wrapped
+// in calls; NMI handler 3, which the game does not use, turns the picture back on. Its code is in the bank 0 copies of the
+// tables that moved to bank 4 (nothing reads them any more) and at the start of bank 5: the 128 KB ROM has no room for it.
+// Source: _misc/tools/visible_build_patch.s, made into core/visible_build_patch.inc by make_visible_build_patch.py.
+const CodePatch& visibleBuildPatch();
+// Takes that patch out of a PRG image (no iNES header) for the editor's own emulator: the rooms come out the same
+// without it, and three times as fast. False when it was not there.
+bool removeVisibleBuild(std::vector<u8>& prg);
 
 // The current patches (not the old versions kept for upgrading).
 std::vector<const CodePatch*> currentCodePatches();

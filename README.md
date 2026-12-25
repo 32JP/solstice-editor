@@ -231,7 +231,10 @@ gives, and the B/Start sequence, up to 64 presses); and Extra, with optional cha
 turned off again like Edit > Game fixes: "Keep items after a continue" keeps the hats, boots, keys, staff pieces, potions,
 credits and triggered detonators collected before a game over when the player continues with a credit (the credit is still
 used up, and going back to the title screen still loses everything; `../_misc/GAME_CODE_CHANGES.md` #5,
-`tests/continue_items_test.cpp`). `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
+`tests/continue_items_test.cpp`); "Show rooms while they are built" keeps the picture on while the next room is drawn instead
+of a black screen, and makes rooms load a little slower (256 KB ROM only; `../_misc/GAME_CODE_CHANGES.md` #6,
+`tests/visible_build_test.cpp`; the editor's own emulator always runs the ROM without it: the same rooms, faster).
+`core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
 addresses in `../_misc/documentation/extras.txt`.
 
 Tools > Edit objects... changes what some object IDs are, in every room they are in. The object lists, labels, world map

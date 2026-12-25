@@ -426,6 +426,26 @@ void EditorApp::drawExtrasWindow() {
                  "game goes back to the title screen and everything is lost. Lives and the potions added after a continue are "
                  "on the first tab.");
             ui::textWrappedDisabled("Bank 0: $9626 (sub_957D_use_credit), 3 bytes. Listed in _misc/GAME_CODE_CHANGES.md #5.");
+
+            ImGui::Spacing();
+            ImGui::SeparatorText("Going to another room");
+            const CodePatch& v = visibleBuildPatch();
+            bool visible = doc_.visibleBuildPatchEnabled();
+            ImGui::BeginDisabled(!doc_.canToggleVisibleBuildPatch());
+            if (ImGui::Checkbox(v.title, &visible)) {
+                doc_.setVisibleBuildPatch(visible);
+                setStatus(visible ? "Rooms are shown while they are built (saved with the ROM)."
+                                  : "The screen is black while a room is built, as in the original game (saved with the ROM).");
+            }
+            ImGui::EndDisabled();
+            if (!doc_.expanded())
+                ui::textWrappedColored(kAmber, "Needs the 256 KB ROM: its code does not fit in the original one. File > Expand ROM to 256 KB makes it.");
+            else if (!doc_.canToggleVisibleBuildPatch()) unknownCode();
+            note(v.description);
+            ImGui::Spacing();
+            note("The room and everything in it stay the same. The rooms in this editor are drawn without it, as they come out the "
+                 "same.");
+            ui::textWrappedDisabled("Banks 0 and 5. Listed in _misc/GAME_CODE_CHANGES.md #6.");
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();

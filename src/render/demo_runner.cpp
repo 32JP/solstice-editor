@@ -2,6 +2,8 @@
 
 #include <cstdio>
 
+#include "core/patches.hpp"
+
 namespace sol {
 
 namespace {
@@ -60,6 +62,7 @@ bool DemoRunner::init(const std::vector<u8>& ines, std::string* error) {
     ready_ = false;
     Nes nes;
     if (!nes.load(ines, error)) return false;
+    removeVisibleBuild(nes.prg());
     nes.setBreakpoint(0, kDemoStartPc);
     for (int frame = 0; frame < 20000; ++frame) {
         const bool done = nes.runFrame();
@@ -96,6 +99,7 @@ std::vector<u8> DemoRunner::patched(const std::vector<u8>& prg, int slot, int ro
 emu::Nes DemoRunner::machine(const std::vector<u8>& prg, int slot) const {
     Nes nes = snapshot_;
     if (prg.size() == nes.prg().size()) nes.prg() = prg;
+    removeVisibleBuild(nes.prg());
     nes.poke(0x07A2, static_cast<u8>(slot));
     nes.setBreakpoint(0, kEndPc);
     return nes;
@@ -115,6 +119,7 @@ DemoRunner::Run DemoRunner::record(const std::vector<u8>& prg, int slot, int roo
         return out;
     }
     nes.prg() = p;
+    removeVisibleBuild(nes.prg());
     nes.poke(0x07A2, static_cast<u8>(slot));
     nes.clearBreakpoint();
     for (u16 a : {kTickPc, kTickDonePc, kPauseTickPc, kPauseTickDonePc, kRoomEntryPc, kRoomResetPc}) nes.addBreakpoint(0, a);
@@ -197,6 +202,7 @@ DemoRunner::Run DemoRunner::play(const std::vector<u8>& prg, int slot, int room,
         nes.setExtraRom(input);
     }
     nes.prg() = p;
+    removeVisibleBuild(nes.prg());
     nes.poke(0x07A2, static_cast<u8>(slot));
     return playMachine(std::move(nes), maxTicks, stopAt);
 }

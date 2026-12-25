@@ -1,5 +1,6 @@
 #include "core/patches.hpp"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "core/layout.hpp"
@@ -25,13 +26,20 @@ PatchEdit relocatedEdit(const PatchEdit& e) {
     return r;
 }
 
+namespace {
+bool hasItsBanks(const Rom& rom, const CodePatch& patch) {
+    return rom.expanded() || std::all_of(patch.edits.begin(), patch.edits.end(), [](const PatchEdit& e) { return e.bank < Rom::kBankCount; });
+}
+}  // namespace
+
 PatchState patchState(const Rom& rom, const CodePatch& patch) {
     bool allOriginal = true, allPatched = true;
+    if (!hasItsBanks(rom, patch)) return PatchState::NotApplied;
     for (const auto& orig : patch.edits) {
         const PatchEdit e = relocatedEdit(orig);
         for (std::size_t i = 0; i < e.patched.size(); ++i) {
             const u8 b = rom.read(e.bank, static_cast<u16>(e.addr + i));
-            if (b != e.original[i]) allOriginal = false;
+            if (b != e.original[i] && !e.spare) allOriginal = false;
             if (b != e.patched[i]) allPatched = false;
         }
     }
@@ -43,6 +51,10 @@ PatchState patchState(const Rom& rom, const CodePatch& patch) {
 bool applyPatch(Rom& rom, const CodePatch& patch, std::string* error) {
     const PatchState s = patchState(rom, patch);
     if (s == PatchState::Applied) return true;
+    if (!hasItsBanks(rom, patch)) {
+        if (error) *error = std::string("cannot apply \"") + patch.title + "\": it needs the expanded 256 KB ROM";
+        return false;
+    }
     if (s == PatchState::Conflict) {
         if (error)
             *error = std::string("cannot apply \"") + patch.title +
@@ -303,8 +315,42 @@ const CodePatch& keepItemsPatch() {
     return patch;
 }
 
+const CodePatch& visibleBuildPatch() {
+    static const CodePatch patch = {
+        "visible-room-build",
+        "Show rooms while they are built",
+        "Keeps the picture on when Shadax goes to another room, so the room is seen being drawn piece by piece instead of a "
+        "black screen. Rooms load a little slower: usually a bit over a second instead of half a second, and up to "
+        "four seconds with many blocks.",
+        {
+#define SOL_VISIBLE_BUILD_EDITS
+#include "core/visible_build_patch.inc"
+#undef SOL_VISIBLE_BUILD_EDITS
+        },
+        "FIX_VISIBLE_ROOM_BUILD",
+        {
+#define SOL_VISIBLE_BUILD_ASM
+#include "core/visible_build_patch.inc"
+#undef SOL_VISIBLE_BUILD_ASM
+        },
+    };
+    return patch;
+}
+
+bool removeVisibleBuild(std::vector<u8>& prg) {
+    if (prg.size() != static_cast<std::size_t>(Rom::kExpandedBankCount) * Rom::kBankSize) return false;
+    const PatchEdit first = relocatedEdit(visibleBuildPatch().edits.back());  // quick look: bank 5's code
+    if (prg[static_cast<std::size_t>(first.bank) * Rom::kBankSize + (first.addr - 0x8000u)] == 0xFF) return false;
+    Rom rom;
+    rom.bytes().assign(Rom::kHeaderSize, 0);
+    rom.bytes().insert(rom.bytes().end(), prg.begin(), prg.end());
+    if (!revertPatch(rom, visibleBuildPatch())) return false;
+    std::copy(rom.bytes().begin() + Rom::kHeaderSize, rom.bytes().end(), prg.begin());
+    return true;
+}
+
 std::vector<const CodePatch*> currentCodePatches() {
-    return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch(), &keepItemsPatch()};
+    return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch(), &keepItemsPatch(), &visibleBuildPatch()};
 }
 
 }  // namespace sol

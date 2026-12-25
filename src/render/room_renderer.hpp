@@ -83,6 +83,8 @@ public:
     bool init(const std::vector<std::uint8_t>& ines, std::string* error = nullptr);
     bool ready() const { return ready_; }
 
+    // The game fix that shows rooms while they are built is left out here and everywhere in this class and DemoRunner
+    // (removeVisibleBuild): the same rooms, faster.
     // prg: PRG data (without iNES header) to run with; empty = the boot ROM.
     // roomId can also be a cut-scene room (kIntroRoom, kEndingRoom): drawn with the cut-scenes' palette, without the
     // sprites the cut-scenes put in it.

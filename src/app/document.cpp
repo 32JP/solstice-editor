@@ -23,7 +23,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     RoomBank bank = bank_;
     std::vector<RoomBank> undo = undo_, redo = redo_;
     const unsigned version = version_, saved = savedVersion_;
-    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_, keepItems = keepItemsPatch_;
+    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_, keepItems = keepItemsPatch_, visible = visibleBuildPatch_;
     const bool wasDirty = dirty();
     if (expanded() && !rom.expanded() && !sol::expandRom(rom, error)) return false;
     if (!open(std::move(rom), path_, error)) return false;
@@ -36,6 +36,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     if (keyExit && canEnableKeyExitPatch()) keyExitPatch_ = true;
     if (canToggleSpecialTimingPatch()) specialTimingPatch_ = timing;
     if (canToggleKeepItemsPatch()) keepItemsPatch_ = keepItems;
+    if (canToggleVisibleBuildPatch()) visibleBuildPatch_ = visible;
     return true;
 }
 
@@ -120,6 +121,7 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     if (upgradedSpecialTimingPatch_) version_ = 1;  // unsaved change
     baseKeepItemsPatch_ = patchState(base_, keepItemsPatch());
     keepItemsPatch_ = baseKeepItemsPatch_ == PatchState::Applied;
+    readVisibleBuildPatch();
     movedTablesOnOpen_ = moved;
     if (moved) version_ = 1;
     open_ = true;
@@ -201,8 +203,20 @@ void Document::setKeepItemsPatch(bool on) {
     ++version_;  // not undoable, like the other game fixes; saved with the ROM
 }
 
+void Document::readVisibleBuildPatch() {
+    baseVisibleBuildPatch_ = expanded() && !tablesInBank4(base_) ? PatchState::Conflict : patchState(base_, visibleBuildPatch());
+    visibleBuildPatch_ = baseVisibleBuildPatch_ == PatchState::Applied;
+}
+
+void Document::setVisibleBuildPatch(bool on) {
+    if (on == visibleBuildPatch_ || !canToggleVisibleBuildPatch()) return;
+    visibleBuildPatch_ = on;
+    ++version_;  // not undoable, like the other game fixes; saved with the ROM
+}
+
 bool Document::expandRom(std::string* error) {
     if (!open_ || !sol::expandRom(base_, error)) return false;
+    readVisibleBuildPatch();
     ++version_;  // unsaved; not undoable (the room edits' history stays)
     setTableCapacities(original_, base_);
     return rebuild(error, nullptr);
@@ -215,6 +229,8 @@ Rom Document::buildBase() const {
     else revertPatch(r, specialTimingPatch());
     if (keepItemsPatch_) applyPatch(r, keepItemsPatch(), nullptr);
     else revertPatch(r, keepItemsPatch());
+    if (visibleBuildPatch_) applyPatch(r, visibleBuildPatch(), nullptr);
+    else revertPatch(r, visibleBuildPatch());
     return r;
 }
 
