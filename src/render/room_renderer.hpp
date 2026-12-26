@@ -50,6 +50,22 @@ struct RoomRender {
     std::array<std::uint8_t, 3> player{};
 };
 
+// The game's still screens (RoomRenderer::renderScreen). `index`:
+//   Cutscene  1-9: the entry in the cut-scene tables (bank 1 tbl_87B2_cutscene_text_lo ...)
+//   Item      $00-$32: object ID - $C0, the big picture shown when it is picked up ($15-$19: with 1-5 staff pieces)
+//   Title     0 the title picture, 1 and 2 the credits (2 is shown first)
+// Staff is the "all staff pieces collected" screen, TheEnd the ending's statistics before the credits scroll in.
+enum class GameScreen { Cutscene, GameOver, Continue, Staff, Item, Title, TheEnd };
+struct ScreenRender {
+    bool ok = false;
+    std::vector<std::uint32_t> image;  // 256x240, as the game displays it
+    emu::PpuState ppu;
+    int ntPage = 0;
+    // Bit k: palette entry k (0-15 background, 16-31 sprites) is somewhere on the screen (the split marker's dot left out).
+    std::uint32_t coloursUsed = 0;
+    bool usesPalette(int sub) const { return ((coloursUsed >> (sub * 4 + 1)) & 7) != 0; }  // sub-palette 0-7
+};
+
 // Automatic tile numbers for special blocks (and manual normal blocks whose tiles are 0).
 //
 // While building a room the game composites each special-block tile, reuses an identical
@@ -91,6 +107,9 @@ public:
     RoomRender render(int roomId, const std::vector<std::uint8_t>& prg = {}) const;
     // Same, solving tile numbers on the way (result in RoomRender::solvedPrg).
     RoomRender render(int roomId, const std::vector<std::uint8_t>& prg, const TileSolve* solve) const;
+
+    // Draws one of the game's still screens by running its routine from the snapshot (screen_renderer.cpp).
+    ScreenRender renderScreen(GameScreen screen, int index = 0, const std::vector<std::uint8_t>& prg = {}) const;
 
     // Renders the full selected nametable page (no sprites, no scroll) from a PPU state.
     static void renderBackground(const emu::PpuState& ppu, int page, std::vector<std::uint32_t>& out);

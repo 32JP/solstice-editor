@@ -329,6 +329,21 @@ bool Document::importJson(const std::string& path, std::string* error) {
                 in.bigPals.size() == t.bigPals.size()) {
                 t.cutscene = in.cutscene;
                 t.cutscenePals = in.cutscenePals;
+                if (t.cutsceneScenesOk) {
+                    if (in.cutsceneScenesOk && in.cutscenePalAddr == t.cutscenePalAddr) {
+                        t.cutscenePalOf = in.cutscenePalOf;
+                        t.cutsceneOrder = in.cutsceneOrder;
+                        t.cutscenePortrait = in.cutscenePortrait;
+                        t.cutsceneTime = in.cutsceneTime;
+                        t.openingCutscenes = in.openingCutscenes;
+                        t.endingCutscenes = in.endingCutscenes;
+                    } else if (!in.cutsceneScenesOk) {
+                        setOriginalCutscenes(t);  // an older export: the editor could not change them
+                        t.cutsceneOrder = in.cutsceneOrder;
+                    }
+                }
+                if (in.titlePicturePalOk && t.titlePicturePalOk) t.titlePicturePal = in.titlePicturePal;
+                if (in.staffPalOk && t.staffPalOk) t.staffPal = in.staffPal;
                 t.title = in.title;
                 t.titlePal = in.titlePal;
                 t.gameOver = in.gameOver;

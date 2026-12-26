@@ -1036,6 +1036,7 @@ bool patchListingLine(std::string& line, long off, const Rom& now, const Rom& wa
     }
     std::string v = n == 3 ? hx4(value) : hx2(value);
     if (n == 3 && value < 0x100 && pre != "(") v = "a:" + v;  // keep the absolute (3-byte) form
+    if (const auto sym = symbols.find(off + 1); n == 3 && sym != symbols.end()) v = sym->second;
     content = content.substr(0, sp) + " " + pre + v + post;
     line = prefix + lead + content + tail;
     if (prefixed) setListingColumns(line, now, off, n);
@@ -1137,7 +1138,7 @@ bool resolveFixRefs(const std::string& code, const std::vector<const FixLabels*>
     }
 }
 
-// Pointer tables whose entries Tools > Edit objects changes (split into low and high bytes): a changed entry is written
+// Pointer tables whose entries Tools > Edit objects and Tools > Edit text (cut-scenes) change (split into low and high bytes): a changed entry is written
 // with the label it points to now, not as a number, so that code or data moved by hand later keeps working.
 struct PointerTable {
     int bank;
@@ -1145,6 +1146,7 @@ struct PointerTable {
     int count;
     int bias;     // the table holds address - bias (the game jumps there with RTS)
     int firstId;  // what the first entry is called in labels ("..._1C", "..._16_item_hat")
+    int idStep = 1;
 };
 constexpr PointerTable kPointerTables[] = {
     {0, 0x93D8, 0x940B, 0x33, 1, 0xC0},  // what an item gives
@@ -1152,33 +1154,52 @@ constexpr PointerTable kPointerTables[] = {
     {2, 0x84E8, 0x8533, 0x4B, 0, 0x00},  // tilemaps
     {2, 0xA8DC, 0xA90F, 0x33, 0, 0x00},  // big picture colours
     {2, 0xAA8A, 0xAABD, 0x33, 0, 0x00},  // big picture texts
+    {1, 0x8776, 0x8780, 10, 0, 0x00, 2},  // cut-scenes: portrait tiles
+    {1, 0x878A, 0x8794, 10, 0, 0x00, 2},  // tilemaps
+    {1, 0x879E, 0x87A8, 10, 0, 0x00, 2},  // palettes
+    {1, 0x87B2, 0x87BC, 10, 0, 0x00, 2},  // texts
 };
-constexpr u16 kBigTextPool = 0xAAF0, kBigTextPoolEnd = 0xAB88;
+constexpr u16 kBigTextPool = 0xAAF0, kBigTextPoolEnd = 0xAB88, kCutTextPool = 0x87C6, kCutTextPoolEnd = 0x8A92;
+
+// JSR operands Tools > Edit text changes to leave a cut-scene screen out (bank 0): written as labels too.
+constexpr u16 kScreenCalls[] = {0x81D9, 0x81DE, 0x81E3, 0x821A, 0x82DD, 0x8517, 0x8532};
 
 // The operands for the changed entries of a bank's pointer tables, by file offset. Both halves of an entry are there
-// when one of them changed. Entries that point at no label are left out (written as numbers).
+// when one of them changed; a changed JSR operand is at its first byte. Entries that point at no label are left out (written as numbers).
 std::map<long, std::string> pointerOperands(const AsmFile& f, const std::vector<LineLayout>& lay, int bank, const Rom& now, const Rom& was) {
     std::map<long, std::string> out;
     std::multimap<long, std::string> labels;  // by file offset
+    auto readLabels = [&] {
+        if (!labels.empty()) return;
+        for (std::size_t k = 0; k < f.lines.size(); ++k)
+            if (const std::string n = labelOf(f.lines[k]); !n.empty() && lay[k].off >= 0) labels.emplace(lay[k].off, n);
+    };
+    if (bank == 0)
+        for (u16 call : kScreenCalls) {
+            const u16 a = static_cast<u16>(addrOfVerified(bank, call) + 1), b = static_cast<u16>(a + 1);
+            if (now.read(bank, a) == was.read(bank, a) && now.read(bank, b) == was.read(bank, b)) continue;
+            readLabels();
+            const auto it = labels.find(fileOffsetOf(bank, static_cast<u16>(now.read(bank, a) | now.read(bank, b) << 8)));
+            if (it != labels.end()) out[fileOffsetOf(bank, a)] = it->second;
+        }
     for (const PointerTable& t : kPointerTables) {
         if (t.bank != bank) continue;
-        if (t.lo == 0xAA8A) {
+        if (t.lo == 0xAA8A || t.lo == 0x87B2) {
             // The texts are repacked when one changes length, but their labels stay where they are.
             bool same = true;
-            for (u16 a = addrOf(bank, kBigTextPool), end = endOf(bank, kBigTextPoolEnd); a < end; ++a) same = same && now.read(bank, a) == was.read(bank, a);
+            const bool big = t.lo == 0xAA8A;
+            for (u16 a = addrOf(bank, big ? kBigTextPool : kCutTextPool), end = endOf(bank, big ? kBigTextPoolEnd : kCutTextPoolEnd); a < end; ++a) same = same && now.read(bank, a) == was.read(bank, a);
             if (!same) continue;
         }
         const u16 lo = addrOfVerified(bank, t.lo), hi = addrOfVerified(bank, t.hi);
         for (int i = 0; i < t.count; ++i) {
             const u16 l = static_cast<u16>(lo + i), h = static_cast<u16>(hi + i);
             if (now.read(bank, l) == was.read(bank, l) && now.read(bank, h) == was.read(bank, h)) continue;
-            if (labels.empty())
-                for (std::size_t k = 0; k < f.lines.size(); ++k)
-                    if (const std::string n = labelOf(f.lines[k]); !n.empty() && lay[k].off >= 0) labels.emplace(lay[k].off, n);
+            readLabels();
             const u16 target = static_cast<u16>((now.read(bank, l) | now.read(bank, h) << 8) + t.bias);
             const auto range = labels.equal_range(fileOffsetOf(bank, target));
             std::string best;
-            const std::string id = "_" + id2(static_cast<unsigned>(t.firstId + i));
+            const std::string id = "_" + id2(static_cast<unsigned>(t.firstId + i * t.idStep));
             for (auto it = range.first; it != range.second; ++it) {
                 const std::string& n = it->second;
                 const std::size_t at = n.rfind(id);

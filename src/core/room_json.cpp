@@ -190,6 +190,14 @@ json toJson(const RoomBank& bank) {
                       {"bigPalAddr", t.bigPalAddr},
                       {"bigPalOf", t.bigPalOf},
                       {"hidden", t.hidden}};
+        if (t.cutsceneScenesOk) {
+            j["texts"]["cutscenePortrait"] = t.cutscenePortrait;
+            j["texts"]["cutsceneTime"] = t.cutsceneTime;
+            j["texts"]["openingCutscenes"] = t.openingCutscenes;
+            j["texts"]["endingCutscenes"] = t.endingCutscenes;
+        }
+        if (t.titlePicturePalOk) j["texts"]["titlePicturePal"] = t.titlePicturePal;
+        if (t.staffPalOk) j["texts"]["staffPal"] = t.staffPal;
     }
     {
         const GameExtras& e = bank.extras;
@@ -341,6 +349,21 @@ RoomBank roomBankFromJson(const json& j) {
         t.bigPals = jt.at("bigPals").get<std::vector<std::array<u8, 41>>>();
         t.bigPalAddr = jt.at("bigPalAddr").get<std::vector<u16>>();
         t.bigPalOf = jt.at("bigPalOf").get<std::array<int, kBigPictureItems>>();
+        if (jt.contains("cutscenePortrait")) {  // not in older exports
+            t.cutscenePortrait = jt.at("cutscenePortrait").get<std::array<int, kCutsceneTexts>>();
+            t.cutsceneTime = jt.at("cutsceneTime").get<std::array<u8, kCutsceneTexts>>();
+            t.endingCutscenes = jt.at("endingCutscenes").get<std::array<int, kEndingCutscenes>>();
+            if (jt.contains("openingCutscenes")) t.openingCutscenes = jt.at("openingCutscenes").get<std::array<int, 2>>();
+            t.cutsceneScenesOk = true;
+        }
+        if (jt.contains("titlePicturePal")) {
+            t.titlePicturePal = jt.at("titlePicturePal").get<std::array<u8, 32>>();
+            t.titlePicturePalOk = true;
+        }
+        if (jt.contains("staffPal")) {
+            t.staffPal = jt.at("staffPal").get<std::array<u8, 3>>();
+            t.staffPalOk = true;
+        }
         if (!textsConsistent(t)) throw json::other_error::create(501, "texts: inconsistent tables", &jt);
         t.hidden = jt.at("hidden").get<std::array<u8, kHiddenMessageSize>>();
         t.loaded = true;

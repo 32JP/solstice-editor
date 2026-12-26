@@ -217,7 +217,20 @@ user's SDL preferences folder (`%APPDATA%/Solstice/Solstice Editor/settings.json
 Tools > Edit text... edits the game's text and its palettes in tabs: cut-scenes (in the order the game shows them),
 game over and continue, the "all staff pieces collected" message, the big picture item texts, the title screen
 credits, the ending credits and "The end" screen, and the developers' hidden message. Each text is a list of lines
-(row, column, text); a preview draws them with the game's own font and colours. Letters, digits, space, `. ! ? ,`,
+(row, column, text). The preview is the whole screen, drawn by the game's own code: the cut-scene portraits, the staff of
+Demnos, the item pictures (for the staff, pieces 1-5), the title picture with Shadax (palettes only) and the Solstice logo over the title credits (`render/screen_renderer.cpp`,
+`tests/screens_test.cpp`). Every palette the shown screen uses can be edited next to it, with a note of what else uses the same
+palette. If the ROM's code differs from the original there, the preview falls back to the text alone.
+
+The Cut-scenes tab can also change the order and the pictures, in the 128 KB ROM too: the arrows move a screen earlier or
+later within the opening or within the ending, `x` takes it out, and Portrait picks any of the five pictures for a screen (Princess in the
+opening or the ending, Shadax, Morbius, Morbius defeated). A portrait takes no text space. The scenes played in a room stay where they
+are. In the opening any number of screens can come before and after the second room scene (the arrows move a screen past it, "Add screen..."
+adds one at the end), each screen once. The ending has five places (three, one and one between its room scenes), and each can show any screen or
+none. Time sets how long a screen stays
+between its fades (up to 8.5 seconds). Screens nothing shows are listed under "Not shown" and keep their text space until their lines are removed. "Princess Eleanor!" is one screen that both the opening and the ending show, so changes to it are in both.
+
+Letters, digits, space, `. ! ? ,`,
 `"` (opening or closing quote by position) and `©` can be typed; other tile numbers as `[XX]`. Each part has a fixed
 space that the original text fills completely, so a longer text needs a shorter one in the same part; edits that
 would not fit are refused (`core/texts.*`, `app/editor_text.cpp`, `tests/text_test.cpp`; formats in
@@ -427,7 +440,7 @@ skipped when the assembler cannot be run.
 
 - `src/core` — ROM access, room model/codec, JSON, PNG writer
 - `src/emu` — headless NES (6502, PPU, mapper 7); copying `emu::Nes` is a save state
-- `src/render` — `RoomRenderer`: runs the game's own room loader to get pixel-exact room images
+- `src/render` — `RoomRenderer`: runs the game's own room loader to get pixel-exact room images, and its still screens for Edit text (`screen_renderer.cpp`)
 - `src/app` — `soledit`: UI (`editor_app.cpp`, `editor_panels.cpp`), `Document` (undo/redo, rebuild, save), projection (`iso.cpp`)
 - `tests` — `document_test` (editing, saving, re-booting the saved ROM), `cutscene_test` (the Intro and Ending rooms), `tile_solver_test` (automatic tile numbers),
   `objects_test` (object catalog, sprite placement, credit checkpoints)

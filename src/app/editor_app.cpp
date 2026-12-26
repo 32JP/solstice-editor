@@ -40,7 +40,7 @@ std::string suggestedSavePath(const std::string& romPath) {
 }  // namespace
 
 EditorApp::~EditorApp() {
-    for (SDL_Texture* t : {roomTex_, bgTex_, chrTex_, playerTex_, demoTex_})
+    for (SDL_Texture* t : {roomTex_, bgTex_, chrTex_, playerTex_, demoTex_, screenTex_})
         if (t) SDL_DestroyTexture(t);
 }
 
@@ -84,6 +84,7 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
     }
     doc_ = std::move(doc);
     renderer_ = std::move(renderer);
+    screenKind_ = -1;
     renderer_.setHidePlayer(true);  // Shadax only in the starting room
     iso_.load(doc_.baseRom());
     makePlayerTexture();
@@ -1284,6 +1285,7 @@ void EditorApp::expandRom() {
         return;
     }
     renderer_ = std::move(renderer);
+    screenKind_ = -1;
     renderer_.setHidePlayer(true);
     demoRunner_ = DemoRunner{};
     demoRunnerTried_ = false;

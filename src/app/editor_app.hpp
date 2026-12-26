@@ -416,7 +416,14 @@ private:
     bool showTexts_ = false;
     int textTabRequest_ = -1;  // for screenshots: open this tab
     int textCut_ = 0, textGameOverPage_ = 0, textBig_ = 0, textTitlePage_ = 0, textEndPage_ = 0, textCreditLine_ = -1;
+    int textBigObject_ = 0;  // which of the objects with that text is shown (staff pieces look different)
     std::string textMessage_;
+    // Tools > Edit text: the screen as the game draws it, redrawn when the ROM or what is shown changes.
+    SDL_Texture* screenTex_ = nullptr;
+    ScreenRender screen_;
+    int screenKind_ = -1, screenIndex_ = 0;
+    unsigned screenVersion_ = 0;
+    const ScreenRender& textScreen(GameScreen screen, int index);
     // Tools > Extras (editor_extras.cpp)
     void drawExtrasWindow();
     bool showExtras_ = false;

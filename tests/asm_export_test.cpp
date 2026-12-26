@@ -249,6 +249,38 @@ int main(int argc, char** argv) {
         for (const std::string& l : changedLines(before2, readFile(work / "bank_02.asm"))) std::printf("  back: %s\n", l.c_str());
         for (const std::string& l : changedLines(before0, readFile(work / "bank_00.asm"))) std::printf("  back: %s\n", l.c_str());
     }
+    // Tools > Edit text: cut-scene order and portraits: labels again, and the ending's operands.
+    {
+        RoomBank b;
+        CHECK(decodeRoomBank(original, b, &err));
+        swapCutscenes(b.texts, 0, 2);
+        CHECK(setCutscenePortrait(b.texts, 5, kMorbiusDefeated));
+        std::swap(b.texts.endingCutscenes[0], b.texts.endingCutscenes[4]);
+        b.texts.staffPal[0] = 0x16;
+        CHECK(moveInOpening(b.texts, 2, false) == 2);  // 3 + 2 screens
+        b.texts.endingCutscenes[3] = -1;               // one left out: a call to a labelled RTS
+        b.texts.titlePicturePal[1] = 0x16;
+        Rom scenes = original;
+        CHECK(encodeRoomBank(b, scenes, &err));
+        const std::string was = readFile(work / "bank_01.asm");
+        CHECK(exportToDisassembly(scenes, work.string(), nullptr, &err, false, &t));
+        if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
+        CHECK(assemble(work, t) == romBytes(scenes));
+        const std::string now = readFile(work / "bank_01.asm");
+        CHECK(now != was);
+        CHECK(readFile(work / "bank_00.asm").find("JSR bra_8541_RTS") != std::string::npos);
+        for (const char* label : {"< _off004_AB20_12_morbius_defeated", "> _off005_A890_12_morbius_defeated"}) {
+            auto count = [&](const std::string& s) {
+                int n = 0;
+                for (std::size_t p = s.find(label); p != std::string::npos; p = s.find(label, p + 1)) ++n;
+                return n;
+            };
+            CHECK(count(now) == count(was) + 1);
+        }
+        CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
+        CHECK(assemble(work, t) == romBytes(original));
+        CHECK(readFile(work / "bank_00.asm").find("JSR bra_8541_RTS") == std::string::npos);
+    }
     // A changed instruction (not an operand) is refused, and nothing is written.
     {
         Rom code = original;

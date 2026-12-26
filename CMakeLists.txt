@@ -82,7 +82,7 @@ target_include_directories(solemu PUBLIC src)
 # ---------------------------------------------------------------------------
 # solrender: renders rooms by running the game's own loader in solemu
 # ---------------------------------------------------------------------------
-add_library(solrender STATIC src/render/room_renderer.cpp src/render/tile_solver.cpp src/render/demo_runner.cpp)
+add_library(solrender STATIC src/render/room_renderer.cpp src/render/screen_renderer.cpp src/render/tile_solver.cpp src/render/demo_runner.cpp)
 target_link_libraries(solrender PUBLIC solcore solemu)
 
 # ---------------------------------------------------------------------------
@@ -202,6 +202,10 @@ add_executable(climber_route_test tests/climber_route_test.cpp)
 target_link_libraries(climber_route_test PRIVATE soldoc solrender)
 add_test(NAME climber_route_points COMMAND climber_route_test "${SOLSTICE_ROM}")
 add_test(NAME render_edited_room  COMMAND soltool edittest "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
+add_executable(screens_test tests/screens_test.cpp)
+target_link_libraries(screens_test PRIVATE soldoc solrender)
+add_test(NAME game_screens COMMAND screens_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
+
 add_executable(text_test tests/text_test.cpp)
 target_link_libraries(text_test PRIVATE solcore solemu)
 add_test(NAME texts_round_trip COMMAND text_test "${SOLSTICE_ROM}")
@@ -235,7 +239,8 @@ add_test(NAME continue_keeps_items_256k COMMAND continue_items_test "${SOLSTICE_
 add_test(NAME completion_rate_256k COMMAND completion_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
 add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
-set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k completion_rate_256k teleporters_match_game_256k cutscene_rooms_256k
+add_test(NAME game_screens_256k COMMAND screens_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
+set_tests_properties(game_screens_256k roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k completion_rate_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
 add_executable(visible_build_test tests/visible_build_test.cpp)
 target_link_libraries(visible_build_test PRIVATE soldoc solrender)
