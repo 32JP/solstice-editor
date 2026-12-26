@@ -1,12 +1,15 @@
 // Tools > Extras: starting & continue values, misc. palettes, the "CSG Imagesoft Inc. presents" screen's
-// tilemap and the pause menu cheat (core/extras.hpp); optional game changes (core/patches.hpp).
+// tilemap and the pause menu cheat (core/extras.hpp); the completion rate (core/completion.hpp) and optional game changes (core/patches.hpp).
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <filesystem>
 #include <string>
+#include <vector>
 
 #include "app/editor_app.hpp"
 #include "app/widgets.hpp"
+#include "core/completion.hpp"
 #include "core/extras.hpp"
 #include "core/patches.hpp"
 #include "imgui.h"
@@ -85,10 +88,173 @@ int cheatFilter(ImGuiInputTextCallbackData* d) {
     d->EventChar = static_cast<ImWchar>(c);
     return 0;
 }
+
+// The same file or folder always gives the same text.
+std::string fileKey(const std::string& path) {
+    std::error_code ec;
+    const auto abs = std::filesystem::absolute(std::filesystem::u8path(path), ec);
+    auto p = (ec ? std::filesystem::u8path(path) : abs).lexically_normal();
+    if (!p.has_filename()) p = p.parent_path();  // "folder/"
+    const auto u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+
+std::string roomList(const std::vector<int>& ids) {
+    std::string s;
+    for (int id : ids) {
+        char b[8];
+        std::snprintf(b, sizeof b, "%s$%02X", s.empty() ? "" : ", ", id);
+        s += b;
+    }
+    return s;
+}
+
 bool g_cheatActive = false;
 char g_cheatBuf[256];
 
 }  // namespace
+
+void EditorApp::loadAutoCompletion(const std::string& path) {
+    const auto& f = autoCompletionFiles_;
+    autoCompletion_ = std::find(f.begin(), f.end(), fileKey(path)) != f.end();
+}
+
+void EditorApp::rememberAutoCompletion(const std::string& path) {
+    auto& f = autoCompletionFiles_;
+    const std::string key = fileKey(path);
+    const auto at = std::find(f.begin(), f.end(), key);
+    if ((at != f.end()) == autoCompletion_) return;
+    if (autoCompletion_) f.push_back(key);
+    else f.erase(at);
+    saveSettings();
+}
+
+void EditorApp::applyAutoCompletion() {
+    if (!autoCompletion_ || !doc_.bank().extras.completionOk) return;
+    GameExtras e = doc_.bank().extras;
+    setFullCompletion(e, completionStats(doc_.bank(), newGameRoom(doc_.baseRom())));
+    if (e == doc_.bank().extras) return;
+    doc_.endCoalescing();
+    doc_.beginChange();
+    doc_.bank().extras = e;
+}
+
+bool EditorApp::drawCompletionRate(GameExtras& e) {
+    const Rom& rom = doc_.baseRom();
+    const CompletionStats s = completionStats(doc_.bank(), newGameRoom(rom));
+    const int rooms = static_cast<int>(s.rooms.size()), items = static_cast<int>(s.items.size());
+    const int detonators = static_cast<int>(std::count_if(s.items.begin(), s.items.end(), [](u8 i) { return i >= 0xFD; }));
+    const int points = s.points(e.itemPoints), rate = completionRate(points, e.fullPoints);
+    const bool fixed = doc_.completionRatePatchEnabled(), readable = completionReadable(points, e.fullPoints, fixed);
+    bool changed = false;
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Current maximum");
+    ImGui::SameLine(kLabelW + 60);
+    if (readable) ImGui::TextColored(rate == 10000 ? ImVec4(0.5f, 0.9f, 0.5f, 1) : kAmber, "%d.%02d%%", rate / 100, rate % 100);
+    else ImGui::TextColored(kRed, "%.2f%%", 100.0 * points / e.fullPoints);
+    ImGui::SameLine();
+    ImGui::TextDisabled("%d of %d points", points, e.fullPoints);
+    ImGui::TextUnformatted("Can be collected");
+    ImGui::SameLine(kLabelW + 60);
+    ImGui::Text("%d rooms, %d unique items, %d detonators", rooms, items - detonators, detonators);
+
+    ImGui::Spacing();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Item or detonator");
+    ImGui::SameLine(kLabelW + 60);
+    changed |= ui::intField("##itempoints", e.itemPoints, 0, 255, 100);
+    ImGui::SameLine();
+    ImGui::TextDisabled("points = %.3f%% each (0-255; originally %d)", 100.0 * e.itemPoints / e.fullPoints, kOriginalItemPoints);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted("Points for 100%");
+    ImGui::SameLine(kLabelW + 60);
+    ImGui::BeginDisabled(autoCompletion_);
+    int full = e.fullPoints;
+    ImGui::SetNextItemWidth(100);
+    if (ImGui::InputInt("##fullpoints", &full, 1, 10)) {
+        full = std::clamp(full, 1, kMaxCompletionPoints);
+        if (full != e.fullPoints) {
+            e.fullPoints = static_cast<u16>(full);
+            changed = true;
+        }
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("(1-%d; originally %d)", kMaxCompletionPoints, kOriginalFullPoints);
+    ImGui::TextUnformatted("Room visited");
+    ImGui::SameLine(kLabelW + 60);
+    ImGui::Text("1 point = %.3f%% each", 100.0 / e.fullPoints);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("A room is always 1 point: fewer points for 100%% make each room worth more.");
+
+    ImGui::Spacing();
+    if (ImGui::Button("Set maximum to 100%")) {
+        const GameExtras was = e;
+        setFullCompletion(e, s);
+        changed |= !(e == was);
+        setStatus("Visiting every room and collecting everything in them now gives 100%.");
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Sets the points for 100%% to what the rooms have now. The points of an item stay.");
+    ImGui::SameLine();
+    if (ImGui::Button("Original values")) {
+        const GameExtras was = e;
+        e.itemPoints = kOriginalItemPoints;
+        e.fullPoints = kOriginalFullPoints;
+        changed |= !(e == was);
+        if (autoCompletion_) {  // or the next save would change them again
+            autoCompletion_ = false;
+            rememberAutoCompletion(savePath_.empty() ? doc_.path() : savePath_);
+        }
+        setStatus("The completion rate has the original game's values again.");
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%d points for an item, %d for 100%%. Turns the option below off.", kOriginalItemPoints, kOriginalFullPoints);
+    if (ImGui::Checkbox("Set the maximum to 100% on every save", &autoCompletion_)) rememberAutoCompletion(savePath_.empty() ? doc_.path() : savePath_);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("When the ROM or the disassembly is saved, exported or run in an emulator.\nRemembered for this ROM or disassembly.");
+    // Below the controls, so that they do not move when it appears.
+    if (autoCompletion_ && rate != 10000)
+        ui::textWrappedColored(kAmber, "Becomes 100.00%% when the ROM or disassembly is saved.");
+    else if (!readable)
+        ui::textWrappedColored(kRed, "The game cannot show this: it can count to %d points and show up to %s.", kMaxCompletionPoints,
+                               fixed ? "137.99%" : "109.99% (137.99% with the option below)");
+
+    const CodePatch& fix = completionRatePatch();
+    bool on = fixed;
+    ImGui::BeginDisabled(!doc_.canToggleCompletionRatePatch());
+    if (ImGui::Checkbox(fix.title, &on)) {
+        doc_.setCompletionRatePatch(on);
+        setStatus(on ? "The game over screen shows 100% and more (bank 2, saved with the ROM)."
+                     : "The game over screen leaves out the hundreds, as in the original game (saved with the ROM).");
+    }
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("A small change to the game's code, off in the original game. Undo does not change it.");
+    if (!doc_.canToggleCompletionRatePatch())
+        ui::textWrappedColored(kAmber, "This ROM's code there differs from the original game, so this cannot be changed.");
+    if (!fixed) ui::textWrappedDisabled("Without it the game over screen has no hundreds digit: 100%% is \"00.00 percent\" there. The pause menu and the ending show 100%%.");
+
+    if (ImGui::TreeNode("notcounted", "Not counted: %zu rooms, %zu items", s.placeholders.size() + s.shared.size() + s.stray.size(),
+                        s.itemsOutOfReach.size() + s.itemsNotPlaced.size())) {
+        auto names = [&](const std::vector<u8>& ids) {
+            std::string t;
+            for (u8 i : ids) t += (t.empty() ? "" : ", ") + completionItemName(rom, i, doc_.bank().objectEdits);
+            return t;
+        };
+        auto list = [](const char* label, const std::string& what) {
+            if (!what.empty()) ui::textWrappedDisabled("%s: %s", label, what.c_str());
+        };
+        list("Placeholder rooms", roomList(s.placeholders));
+        list("Same data as another room, and no way in", roomList(s.shared));
+        list("Stray rooms (no way in from the starting room)", roomList(s.stray));
+        list("Items only in rooms with no way in", names(s.itemsOutOfReach));
+        list("Items not placed", names(s.itemsNotPlaced));
+        ImGui::TreePop();
+    }
+    ui::textWrappedDisabled("Rooms count when exits and linked teleporters lead to them from the starting room; walls, spikes and other obstacles are "
+                            "not checked. Continuing after a game over loses the items picked up since the credit was, unless \"Keep items after a continue\" is on.");
+    ui::textWrappedDisabled("Bank 2: $816E (points of an item), $820C/$8210 and $823F/$8243 (points for 100%%). Option: $8256, $A793 (game code change #7).");
+    return changed;
+}
 
 void EditorApp::drawExtrasWindow() {
     if (!showExtras_) return;
@@ -405,8 +571,13 @@ void EditorApp::drawExtrasWindow() {
             }
             ImGui::EndTabItem();
         }
-        // --- Extra: optional changes to the game's code, like Edit > Game fixes
+        // --- Extra: the completion rate, and optional changes to the game's code, like Edit > Game fixes
         if (ImGui::BeginTabItem("Extra", nullptr, tabFlags(4))) {
+            ImGui::SeparatorText("Completion rate");
+            if (!e.completionOk) unknownCode();
+            else changed |= drawCompletionRate(e);
+            ImGui::Spacing();
+            ImGui::SeparatorText("Changes to the game's code");
             note("Optional changes to how the game works. They are saved with the ROM and can be turned off again, like Edit > "
                  "Game fixes. Undo does not change them.");
             ImGui::SeparatorText("Game over & continue");

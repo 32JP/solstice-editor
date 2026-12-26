@@ -98,6 +98,7 @@ bool EditorApp::adoptDocument(Document&& doc, const std::string& path) {
     mapEdit_ = mapEditResume_ = false;
     cancelMapDrag();
     savePath_.clear();
+    loadAutoCompletion(path);
     back_.clear();
     forward_.clear();
     current_ = -1;
@@ -163,6 +164,7 @@ bool EditorApp::prepareBuiltRom() {
         }
     }
     // Rooms whose key-locked exit would garble special blocks get the game fix.
+    applyAutoCompletion();
     std::string e, n;
     doc_.rebuild(&e, &n);
     for (int id = 0; id < RoomBankLayout::kRoomCount; ++id) checkKeyExitTiles(id, nullptr);
@@ -178,6 +180,7 @@ bool EditorApp::saveRomTo(const std::string& path) {
         return false;
     }
     savePath_ = path;
+    rememberAutoCompletion(path);
     setStatus("Saved " + path);
     return true;
 }
@@ -200,6 +203,7 @@ bool EditorApp::exportAsmTo(const std::string& dir) {
         return false;
     }
     asmDir_ = dir;
+    rememberAutoCompletion(dir);
     saveSettings();
     if (res.changedFiles.empty()) {
         setStatus("The disassembly in " + dir + " already builds this ROM; nothing changed.");

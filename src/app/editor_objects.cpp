@@ -253,6 +253,7 @@ void EditorApp::loadSettings() {
         lastRom_ = j.value("lastRom", std::string());
         emulatorPath_ = j.value("emulator", std::string());
         asmDir_ = j.value("disassembly", std::string());
+        autoCompletionFiles_ = j.value("autoCompletion", std::vector<std::string>());
         palettePresets_.clear();
         if (j.contains("palettePresets") && j["palettePresets"].is_array())
             for (const auto& p : j["palettePresets"]) {
@@ -272,7 +273,7 @@ void EditorApp::saveSettings() {
     nlohmann::json presets = nlohmann::json::array();
     for (const auto& p : palettePresets_) presets.push_back({{"name", p.name}, {"colors", {p.colors[0], p.colors[1], p.colors[2]}}});
     std::ofstream f(settingsPath_);
-    f << nlohmann::json{{"demoSpeed", demoViewSpeed_}, {"lastRom", lastRom_}, {"emulator", emulatorPath_}, {"disassembly", asmDir_}, {"palettePresets", presets},{"warnDuplicateItems", warnDuplicateItems_}, {"showIndicators", showIndicators_},
+    f << nlohmann::json{{"demoSpeed", demoViewSpeed_}, {"lastRom", lastRom_}, {"emulator", emulatorPath_}, {"disassembly", asmDir_}, {"autoCompletion", autoCompletionFiles_}, {"palettePresets", presets},{"warnDuplicateItems", warnDuplicateItems_}, {"showIndicators", showIndicators_},
                         {"indicators", {{"routes", indicators_.routes}, {"directions", indicators_.directions}, {"movement", indicators_.movement},
                                         {"specials", indicators_.specials}, {"labels", indicators_.labels}, {"arrivals", indicators_.arrivals}}},
                         {"showShadows", showShadows_}, {"showSpecialGhosts", showSpecialGhosts_}, {"showHiddenObjects", showHiddenObjects_},

@@ -186,6 +186,23 @@ int main(int argc, char** argv) {
         CHECK(assemble(work, t) == romBytes(original));
         CHECK(readFile(work / "bank_FF.asm") == text1);
     }
+    // The completion rate (Tools > Extras): "LDA #< $0200" / "LDA #> $0200" and an ADC in bank 2.
+    {
+        GameExtras e = readExtras(original);
+        CHECK(e.completionOk);
+        e.itemPoints = 6;
+        e.fullPoints = 0x0145;
+        Rom rate = original;
+        CHECK(writeExtras(rate, e, &err));
+        const std::string before2 = readFile(work / "bank_02.asm");
+        AsmExportResult r;
+        CHECK(exportToDisassembly(rate, work.string(), &r, &err, false, &t));
+        if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
+        CHECK(r.changedFiles.size() == 1 && readFile(work / "bank_02.asm") != before2);
+        CHECK(assemble(work, t) == romBytes(rate));
+        CHECK(exportToDisassembly(original, work.string(), nullptr, &err, false, &t));
+        CHECK(assemble(work, t) == romBytes(original));
+    }
     // Tools > Edit objects: operands, and pointers written as labels, so that they follow code moved by hand.
     {
         RoomBank b;
@@ -250,6 +267,7 @@ int main(int argc, char** argv) {
         CHECK(applyPatch(fixed, keyExitTilePatch(), nullptr));
         CHECK(applyPatch(fixed, specialTimingPatch(), nullptr));
         CHECK(applyPatch(fixed, keepItemsPatch(), nullptr));
+        CHECK(applyPatch(fixed, completionRatePatch(), nullptr));
         AsmExportResult r5;
         CHECK(exportToDisassembly(fixed, work.string(), &r5, &err, false, &t));
         if (!err.empty()) std::fprintf(stderr, "%s\n", err.c_str());
@@ -257,6 +275,7 @@ int main(int argc, char** argv) {
         CHECK(val.find("FIX_KEY_EXIT_TILES = 1") != std::string::npos);
         CHECK(val.find("FIX_SPECIAL_TIMING = 1") != std::string::npos);
         CHECK(val.find("FIX_KEEP_ITEMS = 1") != std::string::npos);
+        CHECK(val.find("FIX_COMPLETION_RATE = 1") != std::string::npos);
         const std::string b00 = readFile(work / "bank_00.asm");
         CHECK(b00.find(".if FIX_SPECIAL_TIMING") != std::string::npos);
         CHECK(b00.find(".if FIX_KEEP_ITEMS") != std::string::npos);

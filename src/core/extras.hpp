@@ -4,6 +4,7 @@
 //  - palettes: Shadax (bank 0 tbl_B7D9), the pause menu (tbl_B7F9), the intro & ending rooms (tbl_86D5_intro_ending_room_palette)
 //  - the "CSG Imagesoft Inc. presents" screen: its two tilemaps (bank 2 _off010_B2E8_49_presents_company /
 //    _off010_B318_4A_presents_word, tiles bank 2 tbl_B058_presents_chr) and palettes (bank 0 tbl_BC30_presents_palette_before before, tbl_BC50_presents_palette_after after "presents" fades in)
+//  - the completion rate: points per item and points for 100% (operands in bank 2; core/completion.hpp)
 //  - the pause menu cheat: lives, potions, length and button sequence (bank 2 enter_cheat, tbl_BC3F)
 // Each group is only read and written when the code around it is the original (its `ok` flag).
 #include <array>
@@ -16,6 +17,9 @@ namespace sol {
 
 constexpr int kPotionMax = 4;      // the game keeps at most 4 of each potion
 constexpr int kPresentsTiles = 41;  // bank 2 tbl_B058_presents_chr (incbin/chr/02___B058_B2E7.chr), $290 bytes
+
+constexpr u8 kOriginalItemPoints = 5;
+constexpr u16 kOriginalFullPoints = 512;
 
 struct PresentsMap {
     u16 ppu = 0;  // nametable address of the top-left tile (fixed)
@@ -44,6 +48,12 @@ struct GameExtras {
     // (drawn one line lower; $EF and up hide it), X and tile (sprite palette 0).
     u8 spriteX = 0x8A, spriteY = 0x64, spriteTile = 0x28;
 
+    // Completion rate (bank 2): a visited room is 1 point, a picked up item or triggered detonator itemPoints, and
+    // fullPoints are 100%.
+    bool completionOk = false;
+    u8 itemPoints = kOriginalItemPoints;
+    u16 fullPoints = kOriginalFullPoints;
+
     // Cheat (bank 2).
     bool cheatOk = false;
     u8 cheatLives = 0x5A, cheatPotions = 4;
@@ -56,6 +66,7 @@ struct GameExtras {
                playerPal == o.playerPal && pausePal == o.pausePal && introPal == o.introPal && presentsOk == o.presentsOk &&
                logo == o.logo && presents == o.presents && presentsPal == o.presentsPal && presentsPalAfter == o.presentsPalAfter &&
                spriteX == o.spriteX && spriteY == o.spriteY && spriteTile == o.spriteTile &&
+               completionOk == o.completionOk && itemPoints == o.itemPoints && fullPoints == o.fullPoints &&
                cheatOk == o.cheatOk && cheatLives == o.cheatLives && cheatPotions == o.cheatPotions &&
                cheatSequence == o.cheatSequence && cheatCapacity == o.cheatCapacity;
     }

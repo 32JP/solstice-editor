@@ -423,6 +423,13 @@ private:
     int extrasTabRequest_ = -1;
     int extrasPresentsPal_ = 1, extrasTile_ = 1;
     std::string extrasMessage_;
+    bool drawCompletionRate(GameExtras& e);  // true: `e` was changed
+    // "Set to 100% on every save", remembered in the settings for each ROM or disassembly folder it is on for.
+    bool autoCompletion_ = false;
+    std::vector<std::string> autoCompletionFiles_;
+    void loadAutoCompletion(const std::string& path);
+    void rememberAutoCompletion(const std::string& path);
+    void applyAutoCompletion();  // before the ROM is written anywhere
     // Tools > Edit objects (editor_objedit.cpp)
     void drawObjectEditWindow();
     std::array<u8, 2> newObjectColours(u8 id) const;

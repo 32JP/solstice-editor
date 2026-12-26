@@ -315,6 +315,74 @@ const CodePatch& keepItemsPatch() {
     return patch;
 }
 
+const CodePatch& completionRatePatch() {
+    // Bank 2, both in the space of the original code. sub_81F8_calculate_percents: digits are tiles, $01 = "0", so a tens
+    // digit of $0B (10) or more is 100% and up. _1C_draw_game_over_text: the digits are drawn with loops, which makes
+    // room for the hundreds; the "." and, below 100%, the place of the "1" are skipped by reading $2007, as before.
+    static const CodePatch patch = {
+        "completion-rate",
+        "Show a completion rate of 100% and more",
+        "Draws the missing 1 on the game over screen, which shows 100.00 percent as 00.00 in the original game, and lets all "
+        "screens show 110% and up.",
+        {{2, 0x8256,
+          {0xAD, 0x7C, 0x03, 0xC9, 0x0B, 0xD0, 0x0A, 0xA9, 0x02, 0x8D, 0x7B, 0x03, 0xA9, 0x01, 0x8D, 0x7C, 0x03},
+          {0xAD, 0x7C, 0x03, 0xC9, 0x0B, 0x90, 0x0A, 0xE9, 0x0A, 0x8D, 0x7C, 0x03, 0xA9, 0x02, 0x8D, 0x7B, 0x03}},
+         {2, 0xA793,
+          {0xA9, 0x22, 0x8D, 0x06, 0x20, 0xA9, 0x09, 0x8D, 0x06, 0x20, 0xAD, 0x7C, 0x03, 0x8D, 0x07, 0x20, 0xAD,
+           0x7D, 0x03, 0x8D, 0x07, 0x20, 0xCD, 0x07, 0x20, 0xAD, 0x7F, 0x03, 0x8D, 0x07, 0x20, 0xAD, 0x80, 0x03,
+           0x8D, 0x07, 0x20, 0xA9, 0x21, 0x8D, 0x06, 0x20, 0xA9, 0xAB, 0x8D, 0x06, 0x20, 0xAD, 0x56, 0x03, 0x8D,
+           0x07, 0x20, 0xAD, 0x57, 0x03, 0x8D, 0x07, 0x20, 0xAD, 0x58, 0x03, 0x8D, 0x07, 0x20},
+          {0xA9, 0x22, 0x8D, 0x06, 0x20, 0xA9, 0x08, 0x8D, 0x06, 0x20, 0xAD, 0x7B, 0x03, 0xC9, 0x02, 0xD0, 0x05,
+           0x8D, 0x07, 0x20, 0xF0, 0x03, 0xCD, 0x07, 0x20, 0xA2, 0xFB, 0xE0, 0xFD, 0xD0, 0x04, 0xCD, 0x07, 0x20,
+           0xE8, 0xBD, 0x81, 0x02, 0x8D, 0x07, 0x20, 0xE8, 0xD0, 0xEF, 0xA9, 0x21, 0x8D, 0x06, 0x20, 0xA9, 0xAB,
+           0x8D, 0x06, 0x20, 0xA2, 0xFD, 0xBD, 0x59, 0x02, 0x8D, 0x07, 0x20, 0xE8, 0xD0, 0xF7}}},
+        "FIX_COMPLETION_RATE",
+        {{2, 0x8256, 0x8267, R"(; Show a completion rate of 100% and more -- see _misc/GAME_CODE_CHANGES.md #7
+    LDA {ram_037C_percent_tens@037C}
+    CMP #$0B                    ; 10 or more ($01 is "0")
+    BCC {bra_8267_RTS@8267}
+    SBC #$0A                    ; carry is set
+    STA {ram_037C_percent_tens@037C}
+    LDA #$02                    ; "1"
+    STA {ram_037B_percent_hundreds@037B})"},
+         {2, 0xA793, 0xA7D4, R"(; Show a completion rate of 100% and more -- see _misc/GAME_CODE_CHANGES.md #7
+    LDA #> $2208
+    STA $2006
+    LDA #< $2208
+    STA $2006
+    LDA {ram_037B_percent_hundreds@037B}
+    CMP #$02                    ; "1", else the pause menu's blank tile
+    BNE bra_A7A9_fix_below_100
+    STA $2007
+    BEQ bra_A7AC_fix_percent    ; jmp
+bra_A7A9_fix_below_100:
+    CMP $2007                   ; dummy read: leave the tile as it is
+bra_A7AC_fix_percent:
+    LDX #$FB
+bra_A7AE_fix_loop:
+    CPX #$FD
+    BNE bra_A7B6_fix_digit
+    CMP $2007                   ; dummy read: skip the "."
+    INX
+bra_A7B6_fix_digit:
+    LDA {ram_037C_percent_tens@037C} - $FB,X
+    STA $2007
+    INX
+    BNE bra_A7AE_fix_loop
+    LDA #> $21AB
+    STA $2006
+    LDA #< $21AB
+    STA $2006
+    LDX #$FD
+bra_A7CB_fix_rooms_loop:
+    LDA {ram_0356_rooms_hundreds@0356} - $FD,X
+    STA $2007
+    INX
+    BNE bra_A7CB_fix_rooms_loop)"}},
+    };
+    return patch;
+}
+
 const CodePatch& visibleBuildPatch() {
     static const CodePatch patch = {
         "visible-room-build",
@@ -350,7 +418,7 @@ bool removeVisibleBuild(std::vector<u8>& prg) {
 }
 
 std::vector<const CodePatch*> currentCodePatches() {
-    return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch(), &keepItemsPatch(), &visibleBuildPatch()};
+    return {&keyExitTilePatch(), &specialTimingPatch(), &itemPictureTilesPatch(), &keepItemsPatch(), &visibleBuildPatch(), &completionRatePatch()};
 }
 
 }  // namespace sol

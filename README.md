@@ -227,7 +227,7 @@ Tools > Extras... has five tabs: starting and after-continue potions and lives; 
 menu, the intro & ending rooms); the "CSG Imagesoft Inc. presents" screen's tilemap (click to place tiles from the
 screen's own tile set, right click to pick one), the sprite drawn over it (X, Y and tile; Shift + drag moves it)
 and the two palettes; the pause menu cheat (lives and potions it
-gives, and the B/Start sequence, up to 64 presses); and Extra, with optional changes to the game's code that can be
+gives, and the B/Start sequence, up to 64 presses); and Extra, with the completion rate (below) and optional changes to the game's code that can be
 turned off again like Edit > Game fixes: "Keep items after a continue" keeps the hats, boots, keys, staff pieces, potions,
 credits and triggered detonators collected before a game over when the player continues with a credit (the credit is still
 used up, and going back to the title screen still loses everything; `../_misc/GAME_CODE_CHANGES.md` #5,
@@ -236,6 +236,20 @@ of a black screen, and makes rooms load a little slower (256 KB ROM only; `../_m
 `tests/visible_build_test.cpp`; the editor's own emulator always runs the ROM without it: the same rooms, faster).
 `core/extras.*`, `app/editor_extras.cpp`, `tests/extras_test.cpp`;
 addresses in `../_misc/documentation/extras.txt`.
+
+The **completion rate** (Extras > Extra) is what the game shows on the pause menu, the game over screen and at the end. A
+visited room is 1 point, a picked up item or triggered detonator 5, and 512 points are 100%: 252 rooms and 52 items. The
+tab shows the highest rate the current rooms allow. Rooms count when exits or linked teleporters lead to them from the
+starting room, items and detonators when they are placed in such a room (each once); "Not counted" lists the rest
+(placeholders, $A2, stray rooms, unplaced items). "Set maximum to 100%" sets the points for 100% to what is there now,
+"Original values" goes back to 5 and 512, and both numbers can be typed for a maximum above or below 100%. A room is always
+1 point, so fewer points for 100% make rooms worth more. "Set the maximum to 100% on every save" does it whenever the ROM or
+disassembly is saved, exported or run in an emulator; it is remembered for each ROM or disassembly folder. The original
+game's game over screen leaves out the hundreds (100% is "00.00 percent" there) and no screen can show 110% and up; "Show a
+completion rate of 100% and more" changes the game's code so that all three show up to 137.99%
+(`../_misc/GAME_CODE_CHANGES.md` #7). Continuing with a credit loses the items picked up since that credit, which lowers the
+rate, unless "Keep items after a continue" is on.
+`core/completion.*`, `tests/completion_test.cpp`.
 
 Tools > Edit objects... changes what some object IDs are, in every room they are in. The object lists, labels, world map
 and room pictures follow. It has three tabs, each row with the object's picture, the rooms it is in (click to open one)

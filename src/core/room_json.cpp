@@ -201,6 +201,7 @@ json toJson(const RoomBank& bank) {
         if (e.presentsOk)
             je["presents"] = {{"logo", e.logo.tiles}, {"presents", e.presents.tiles}, {"palette", e.presentsPal}, {"paletteAfter", e.presentsPalAfter},
                               {"sprite", {{"x", e.spriteX}, {"y", e.spriteY}, {"tile", e.spriteTile}}}};
+        if (e.completionOk) je["completion"] = {{"itemPoints", e.itemPoints}, {"fullPoints", e.fullPoints}};
         if (e.cheatOk) je["cheat"] = {{"lives", e.cheatLives}, {"potions", e.cheatPotions}, {"sequence", e.cheatSequence}};
         if (!je.empty()) j["extras"] = je;
     }
@@ -376,6 +377,13 @@ RoomBank roomBankFromJson(const json& j) {
                 e.spriteTile = s.at("tile").get<u8>();
             }
             e.presentsOk = true;
+        }
+        if (je.contains("completion")) {
+            const auto& v = je.at("completion");
+            e.itemPoints = v.at("itemPoints").get<u8>();
+            e.fullPoints = v.at("fullPoints").get<u16>();
+            if (e.fullPoints < 1) throw json::other_error::create(501, "extras: bad completion rate", &v);
+            e.completionOk = true;
         }
         if (je.contains("cheat")) {
             const auto& v = je.at("cheat");

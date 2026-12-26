@@ -209,6 +209,7 @@ void EditorApp::runInEmulator() {
     if (name.empty()) name = doc_.expanded() ? "_solstice_256k.nes" : "_solstice.nes";
     const std::string rom = u8string(u8path(folder) / name);
     std::string err, notice;
+    applyAutoCompletion();
     if (!doc_.rebuild(&err, &notice) || !doc_.builtRom().save(rom, &err)) {
         setStatus("Cannot write the ROM for the emulator: " + err, true);
         return;

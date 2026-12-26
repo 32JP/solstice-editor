@@ -143,6 +143,7 @@ std::vector<std::string> RoomBank::tablesNotFound() const {
     if (!extras.valuesOk) out.emplace_back("lives and potions");
     if (!extras.palettesOk) out.emplace_back("palettes");
     if (!extras.presentsOk) out.emplace_back("title logo");
+    if (!extras.completionOk) out.emplace_back("completion rate");
     if (!extras.cheatOk) out.emplace_back("cheat code");
     if (!objectEdits.rangesOk) out.emplace_back("spike ball heights");
     if (!objectEdits.itemsOk) out.emplace_back("hats and potions");

@@ -25,6 +25,9 @@ constexpr RomAddr kDrawTilemap{2, 0x8404};
 constexpr int kLogoEntry = 0x49, kPresentsEntry = 0x4A;
 constexpr RomAddr kPresentsChr{2, 0xB058};
 constexpr RomAddr kSpriteY{2, 0xB026}, kSpriteTile{2, 0xB02B}, kSpriteX{2, 0xB035};  // LDA # operands
+// bank 2: completion rate. The points for 100% are the divisor of two divisions (whole percents, then decimals).
+constexpr RomAddr kItemPoints{2, 0x816E};  // ADC #
+constexpr RomAddr kFullLo[2] = {{2, 0x820C}, {2, 0x823F}}, kFullHi[2] = {{2, 0x8210}, {2, 0x8243}};  // LDA #
 // bank 2: cheat
 constexpr RomAddr kCheatLength{2, 0xBC1B}, kCheatLives{2, 0xBC1F}, kCheatPotions{2, 0xBC24}, kCheatTable{2, 0xBC3F};
 constexpr int kCheatMax = 64;  // $BC3F-$BC7E: the table and unused $FF bytes after it
@@ -57,6 +60,14 @@ bool presentsCode(const Rom& rom) {
            is(rom, kBank2, 0xB02C, {0x8D, 0x01, 0x02}) && is(rom, kBank2, 0xB034, {0xA9}) && is(rom, kBank2, 0xB036, {0x8D, 0x03, 0x02}) &&
            is(rom, kBank0, 0xBCD3, {0xA2, lo(kPresentsPal), 0xA0, hi(kPresentsPal)}) &&
            is(rom, kBank0, 0xBCE2, {0xA2, lo(kPresentsPalAfter), 0xA0, hi(kPresentsPalAfter)});
+}
+bool completionCode(const Rom& rom) {
+    return is(rom, kBank2, 0x8136, {0xE6, 0x11}) && is(rom, kBank2, 0x816A, {0xA5, 0x11, 0x18, 0x69}) &&
+           is(rom, kBank2, 0x816F, {0x85, 0x11, 0x90, 0x02, 0xE6, 0x12}) &&
+           is(rom, kBank2, 0x81F8, {0xA9, 0x64, 0x85, 0x0D, 0xA9, 0x00, 0x85, 0x0E}) &&
+           is(rom, kBank2, 0x820B, {0xA9}) && is(rom, kBank2, 0x820D, {0x85, 0x11, 0xA9}) && is(rom, kBank2, 0x8211, {0x85, 0x12, 0x20}) &&
+           is(rom, kBank2, 0x822B, {0xA9, 0x64, 0x85, 0x0D, 0xA9, 0x00, 0x85, 0x0E}) &&
+           is(rom, kBank2, 0x823E, {0xA9}) && is(rom, kBank2, 0x8240, {0x85, 0x11, 0xA9}) && is(rom, kBank2, 0x8244, {0x85, 0x12, 0x20});
 }
 bool cheatCode(const Rom& rom) {
     return is(rom, kBank2, 0xBBFF, {0xBD, lo(kCheatTable), hi(kCheatTable)}) && is(rom, kBank2, 0xBC0F, {0xBD, lo(kCheatTable), hi(kCheatTable)}) &&
@@ -115,6 +126,14 @@ GameExtras readExtras(const Rom& rom) {
         e.spriteY = rom.read(kBank2, kSpriteY);
         e.spriteTile = rom.read(kBank2, kSpriteTile);
     }
+    if (completionCode(rom)) {
+        auto full = [&](int k) { return static_cast<u16>(rom.read(kBank2, kFullLo[k]) | rom.read(kBank2, kFullHi[k]) << 8); };
+        if (full(0) == full(1) && full(0) != 0) {
+            e.completionOk = true;
+            e.itemPoints = rom.read(kBank2, kItemPoints);
+            e.fullPoints = full(0);
+        }
+    }
     if (cheatCode(rom)) {
         const int len = rom.read(kBank2, kCheatLength);
         int cap = std::max(32, len);
@@ -155,13 +174,15 @@ bool writeExtras(Rom& rom, const GameExtras& e, std::string* error) {
         if (e.cheatPotions > kPotionMax) return fail("cheat potions: at most 4");
         if (e.cheatLives < 1) return fail("cheat lives: at least 1");
     }
+    if (e.completionOk && e.fullPoints < 1) return fail("completion rate: 100% needs at least 1 point");
     const GameExtras now = readExtras(rom);
     if (e.presentsOk) {
         // Where the tilemaps go comes from the ROM (a JSON import only carries the tiles).
         if (!now.presentsOk || now.logo.tiles.size() != e.logo.tiles.size() || now.presents.tiles.size() != e.presents.tiles.size())
             return fail("presents screen: the ROM's tilemaps differ in size");
     }
-    if ((e.valuesOk && !now.valuesOk) || (e.palettesOk && !now.palettesOk) || (e.cheatOk && !now.cheatOk))
+    if ((e.valuesOk && !now.valuesOk) || (e.palettesOk && !now.palettesOk) || (e.cheatOk && !now.cheatOk) ||
+        (e.completionOk && !now.completionOk))
         return fail("extras: this ROM's code differs from the original");
 
     if (e.valuesOk) {
@@ -185,6 +206,13 @@ bool writeExtras(Rom& rom, const GameExtras& e, std::string* error) {
         rom.write(kBank2, kSpriteX, e.spriteX);
         rom.write(kBank2, kSpriteY, e.spriteY);
         rom.write(kBank2, kSpriteTile, e.spriteTile);
+    }
+    if (e.completionOk) {
+        rom.write(kBank2, kItemPoints, e.itemPoints);
+        for (int k = 0; k < 2; ++k) {
+            rom.write(kBank2, kFullLo[k], lo(e.fullPoints));
+            rom.write(kBank2, kFullHi[k], hi(e.fullPoints));
+        }
     }
     if (e.cheatOk) {
         rom.write(kBank2, kCheatLength, static_cast<u8>(e.cheatSequence.size()));

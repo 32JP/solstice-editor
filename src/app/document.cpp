@@ -23,7 +23,8 @@ bool Document::rebase(Rom rom, std::string* error) {
     RoomBank bank = bank_;
     std::vector<RoomBank> undo = undo_, redo = redo_;
     const unsigned version = version_, saved = savedVersion_;
-    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_, keepItems = keepItemsPatch_, visible = visibleBuildPatch_;
+    const bool keyExit = keyExitPatch_, timing = specialTimingPatch_, keepItems = keepItemsPatch_, visible = visibleBuildPatch_,
+               rate = completionRatePatch_;
     const bool wasDirty = dirty();
     if (expanded() && !rom.expanded() && !sol::expandRom(rom, error)) return false;
     if (!open(std::move(rom), path_, error)) return false;
@@ -36,6 +37,7 @@ bool Document::rebase(Rom rom, std::string* error) {
     if (keyExit && canEnableKeyExitPatch()) keyExitPatch_ = true;
     if (canToggleSpecialTimingPatch()) specialTimingPatch_ = timing;
     if (canToggleKeepItemsPatch()) keepItemsPatch_ = keepItems;
+    if (canToggleCompletionRatePatch()) completionRatePatch_ = rate;
     if (canToggleVisibleBuildPatch()) visibleBuildPatch_ = visible;
     return true;
 }
@@ -121,6 +123,8 @@ bool Document::open(Rom rom, const std::string& path, std::string* error) {
     if (upgradedSpecialTimingPatch_) version_ = 1;  // unsaved change
     baseKeepItemsPatch_ = patchState(base_, keepItemsPatch());
     keepItemsPatch_ = baseKeepItemsPatch_ == PatchState::Applied;
+    baseCompletionRatePatch_ = patchState(base_, completionRatePatch());
+    completionRatePatch_ = baseCompletionRatePatch_ == PatchState::Applied;
     readVisibleBuildPatch();
     movedTablesOnOpen_ = moved;
     if (moved) version_ = 1;
@@ -203,6 +207,12 @@ void Document::setKeepItemsPatch(bool on) {
     ++version_;  // not undoable, like the other game fixes; saved with the ROM
 }
 
+void Document::setCompletionRatePatch(bool on) {
+    if (on == completionRatePatch_ || !canToggleCompletionRatePatch()) return;
+    completionRatePatch_ = on;
+    ++version_;  // not undoable, like the other game fixes; saved with the ROM
+}
+
 void Document::readVisibleBuildPatch() {
     baseVisibleBuildPatch_ = expanded() && !tablesInBank4(base_) ? PatchState::Conflict : patchState(base_, visibleBuildPatch());
     visibleBuildPatch_ = baseVisibleBuildPatch_ == PatchState::Applied;
@@ -229,6 +239,8 @@ Rom Document::buildBase() const {
     else revertPatch(r, specialTimingPatch());
     if (keepItemsPatch_) applyPatch(r, keepItemsPatch(), nullptr);
     else revertPatch(r, keepItemsPatch());
+    if (completionRatePatch_) applyPatch(r, completionRatePatch(), nullptr);
+    else revertPatch(r, completionRatePatch());
     if (visibleBuildPatch_) applyPatch(r, visibleBuildPatch(), nullptr);
     else revertPatch(r, visibleBuildPatch());
     return r;
@@ -355,6 +367,10 @@ bool Document::importJson(const std::string& path, std::string* error) {
                 e.spriteX = in.spriteX;
                 e.spriteY = in.spriteY;
                 e.spriteTile = in.spriteTile;
+            }
+            if (in.completionOk && e.completionOk) {
+                e.itemPoints = in.itemPoints;
+                e.fullPoints = in.fullPoints;
             }
             if (in.cheatOk && e.cheatOk && !in.cheatSequence.empty() &&
                 in.cheatSequence.size() <= static_cast<std::size_t>(e.cheatCapacity)) {

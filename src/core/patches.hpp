@@ -103,6 +103,13 @@ const CodePatch& itemPictureTilesPatch();
 // code after it gives everything back. The credit is still used up; a new game still clears all of it.
 const CodePatch& keepItemsPatch();
 
+// "Show a completion rate of 100% and more" (Tools > Extras > Extra).
+//
+// The game over screen draws the tens, ones and decimals but not the hundreds, so 100% is "00.00 percent" there. And the
+// tens digit only becomes "1" and "0" when it is 10: from 110% on it is a wrong tile on every screen. The patch draws
+// the "1" and splits any tens digit from 10 up, in the same space (bank 2 $A793-$A7D3 and $8256-$8266).
+const CodePatch& completionRatePatch();
+
 // "Show rooms while they are built" (Tools > Extras > Extra), only for the expanded 256 KB ROM.
 //
 // The game turns the picture off while it builds the next room (about 27 frames). The patch keeps it on and turns it off

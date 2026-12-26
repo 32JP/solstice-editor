@@ -85,6 +85,11 @@ public:
     bool keepItemsPatchEnabled() const { return keepItemsPatch_; }
     bool canToggleKeepItemsPatch() const { return baseKeepItemsPatch_ != PatchState::Conflict; }
     void setKeepItemsPatch(bool on);
+    // Game-code patch "Show a completion rate of 100% and more" (core/patches.hpp), Tools > Extras. Optional both ways.
+    PatchState baseCompletionRatePatch() const { return baseCompletionRatePatch_; }
+    bool completionRatePatchEnabled() const { return completionRatePatch_; }
+    bool canToggleCompletionRatePatch() const { return baseCompletionRatePatch_ != PatchState::Conflict; }
+    void setCompletionRatePatch(bool on);
     // Game-code patch "Show rooms while they are built" (core/patches.hpp), Tools > Extras. Optional both ways, and only
     // for the expanded ROM: its code is in bank 5 and in the space the tables in bank 4 left.
     PatchState baseVisibleBuildPatch() const { return baseVisibleBuildPatch_; }
@@ -129,6 +134,8 @@ private:
     bool upgradedSpecialTimingPatch_ = false;
     PatchState baseKeepItemsPatch_ = PatchState::NotApplied;
     bool keepItemsPatch_ = false;
+    PatchState baseCompletionRatePatch_ = PatchState::NotApplied;
+    bool completionRatePatch_ = false;
     PatchState baseVisibleBuildPatch_ = PatchState::NotApplied;  // Conflict also when the tables are not in bank 4
     bool visibleBuildPatch_ = false;
     void readVisibleBuildPatch();

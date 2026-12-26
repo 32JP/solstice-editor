@@ -55,6 +55,7 @@ add_library(solcore STATIC
     src/core/demos.cpp
     src/core/texts.cpp
     src/core/extras.cpp
+    src/core/completion.cpp
     src/core/fm2.cpp
     src/core/worldmap.cpp
     src/core/worldmap_edit.cpp
@@ -207,6 +208,9 @@ add_test(NAME texts_round_trip COMMAND text_test "${SOLSTICE_ROM}")
 add_executable(extras_test tests/extras_test.cpp)
 target_link_libraries(extras_test PRIVATE solcore solemu)
 add_test(NAME extras_round_trip COMMAND extras_test "${SOLSTICE_ROM}")
+add_executable(completion_test tests/completion_test.cpp)
+target_link_libraries(completion_test PRIVATE soldoc solrender)
+add_test(NAME completion_rate COMMAND completion_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
 add_executable(continue_items_test tests/continue_items_test.cpp)
 target_link_libraries(continue_items_test PRIVATE soldoc solrender)
 add_test(NAME continue_keeps_items COMMAND continue_items_test "${SOLSTICE_ROM}" "${CMAKE_CURRENT_BINARY_DIR}")
@@ -228,9 +232,10 @@ add_test(NAME objects_256k COMMAND objects_test "${SOLSTICE_ROM_256K}")
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME object_edits_256k COMMAND object_edits_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME continue_keeps_items_256k COMMAND continue_items_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
+add_test(NAME completion_rate_256k COMMAND completion_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/256k")
 add_test(NAME teleporters_match_game_256k COMMAND teleporter_test "${SOLSTICE_ROM_256K}")
 add_test(NAME cutscene_rooms_256k COMMAND cutscene_test "${SOLSTICE_ROM_256K}" "${CMAKE_CURRENT_BINARY_DIR}/renders")
-set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k teleporters_match_game_256k cutscene_rooms_256k
+set_tests_properties(roundtrip_identical_256k document_edit_save_256k objects_256k object_edits_256k continue_keeps_items_256k completion_rate_256k teleporters_match_game_256k cutscene_rooms_256k
                      PROPERTIES FIXTURES_REQUIRED rom_256k)
 add_executable(visible_build_test tests/visible_build_test.cpp)
 target_link_libraries(visible_build_test PRIVATE soldoc solrender)
